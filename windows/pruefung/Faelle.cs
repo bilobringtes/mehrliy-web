@@ -355,7 +355,8 @@ static class Faelle
                 {
                     var wunsch = $"<script>location = '{ziel}'</script>";
                     var r = await Lies("<title>Tee</title>" + (davor ? wunsch : "") + $"<p>{fuell}</p>" + (davor ? "" : wunsch));
-                    Pruefe(r.S?.Text.Contains("acht Minuten") == true && r.Zeit < 10, $"App öffnen mit {ziel}, vor dem Text {davor}: {r.Zeit:0.0} s {r.F?.Message}");
+                    // Steht der Wunsch vor dem Text, bricht der Browser das Laden selbst ab. Dann muss die Meldung stimmen.
+                    Pruefe((davor ? r.F?.Grund == Grund.Gescheitert : r.S?.Text.Contains("acht Minuten") == true) && r.Zeit < 10, $"App öffnen mit {ziel}, vor dem Text {davor}: {r.Zeit:0.0} s {r.F?.Message}");
                 }
             }),
             ("Umleitung", async () =>

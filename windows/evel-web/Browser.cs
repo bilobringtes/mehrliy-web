@@ -98,6 +98,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     readonly Dictionary<ulong, TaskCompletionSource> abgelehnt = [];
     Task? pruefung;
     LeseFehler? ablehnung;
+    bool wollteApp;
     Uri? datei;
     bool inhaltDa;
     int umleitungen;
@@ -242,8 +243,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             return;
         }
         a.Cancel = true;
-        // Manche Seiten wollen eine App öffnen. Das geschieht nie, die offene Seite bleibt aber lesbar.
-        if (!a.IsRedirected && nummer != 0 && ziel is not null && ziel.Scheme is not ("http" or "https")) return;
+        // Manche Seiten wollen eine App öffnen. Das geschieht nie, gelesen wird, was schon da ist.
+        if (!a.IsRedirected && nummer != 0 && ziel is not null && ziel.Scheme is not ("http" or "https")) { wollteApp = true; return; }
         var beendet = abgelehnt[a.NavigationId] = Neu();
         pruefung = Pruefe(a.Uri, ziel, beendet.Task);
     }
@@ -347,7 +348,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         // Ohne eigenen Titel nennt Edge hier die Adresse.
         if (Uri.TryCreate("https://" + titel, UriKind.Absolute, out var t) && t == new Uri("https://" + kern.Source.Split("://")[^1])) titel = "";
         if (Browser.IstLeserSperre(titel, text)) throw new LeseFehler(Grund.KeineLeser);
-        if (text == "") throw ablehnung ?? new LeseFehler(Grund.Leer);
+        if (text == "") throw ablehnung ?? (wollteApp ? Laden.KeineWebseite() : new LeseFehler(Grund.Leer));
         return new(new Uri(kern.Source), titel, text, abgeschnitten || istGeruest || still < ruhig);
     }
 
