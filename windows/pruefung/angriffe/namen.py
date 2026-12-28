@@ -1,7 +1,7 @@
 # Echte Namen und seltsame Schreibweisen, die auf diesen PC oder ins eigene Netz zeigen, lesen und laden.
 import os,sys; exec(open(os.path.join(os.path.dirname(os.path.realpath(__file__)),"server.py"),encoding="utf-8").read())
 from concurrent.futures import ThreadPoolExecutor
-UM.pop("EVEL_NAMEN"); treffer=[]
+UM.pop("MEHRLIY_NAMEN"); treffer=[]
 def lausch(t):
     while True: c,a=t.accept(); treffer.append(a); c.close()
 t=socket.socket(); t.bind(("127.0.0.1",0)); t.listen(50); port=t.getsockname()[1]; threading.Thread(target=lausch,args=(t,),daemon=True).start()

@@ -5,7 +5,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 
-namespace EvelWeb;
+namespace MehrliyWeb;
 
 /// <summary>Präparierte und beschädigte Dateien auf dem echten Weg, also im Käfig. Erlaubt sind nur: gelesener Text oder eine eigene Meldung, und das in
 /// endlicher Zeit. Dazu Antworten eines übernommenen Käfigs und Texte, die das Hauptprogramm festhalten sollen.</summary>
@@ -212,7 +212,7 @@ static class Dateiangriffe
             ("Steuersätze: Zeilen", () => Schutz.WillSteuern(Mal("\n                   ", voll / 20))), ("Rahmen: 5 Millionen Zeichen", () => Ausgabe.Block(new Seite(new("https://example.com/a"), Mal("T ", 500_000), Mal("Tee ", 1_250_000)))),
             ("robots.txt: viele Sterne", () => new RobotsRegeln("User-agent: *\nDisallow: /" + Mal("*a", 800) + "b\n", Browser.Name).Erlaubt(new("https://example.com/" + new string('a', 1500)))),
             ("robots.txt: viele Regeln", () => new RobotsRegeln("User-agent: *\n" + Mal("Disallow: /*a*a*a*a*a*b\n", 20_000), Browser.Name).Erlaubt(new("https://example.com/" + new string('a', 1500)))),
-            ("robots.txt: viele Gruppen", () => new RobotsRegeln(Mal("User-agent: evel-web\nAllow: /\n", 16_000), Browser.Name).Erlaubt(new("https://example.com/a"))),
+            ("robots.txt: viele Gruppen", () => new RobotsRegeln(Mal("User-agent: mehrliy-web\nAllow: /\n", 16_000), Browser.Name).Erlaubt(new("https://example.com/a"))),
             ("Adresse: Umleitung mit tausend Teilen", () => Schutz.OhneFremdes(new("https://example.com/?" + Mal("a&", 30_000)), new("https://example.com/?a"))),
         ];
         foreach (var (name, tue) in rechnen)

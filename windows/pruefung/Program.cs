@@ -4,12 +4,12 @@ using System.Drawing.Imaging;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using EvelWeb;
+using MehrliyWeb;
 using UglyToad.PdfPig.Writer;
 
 Console.OutputEncoding = Encoding.UTF8;
 var fehler = 0;
-if (Environment.GetEnvironmentVariable("EVEL_RECHTE") is { } r) Datei.FuerErkennung = r.Split(',', StringSplitOptions.RemoveEmptyEntries);
+if (Environment.GetEnvironmentVariable("MEHRLIY_RECHTE") is { } r) Datei.FuerErkennung = r.Split(',', StringSplitOptions.RemoveEmptyEntries);
 void Pruefe(bool gut, string was) { Console.WriteLine($"{(gut ? "gut   " : "FEHLER")} {was}"); if (!gut) fehler++; }
 
 switch (args[0])
@@ -31,7 +31,7 @@ switch (args[0])
 
     // Wie das fertige Programm, aber mit erfundenen Namen. Je Adresse eine Zeile mit der ganzen Antwort als JSON.
     case "web":
-        Browser.OhneSchutz = Environment.GetEnvironmentVariable("EVEL_FREI") is not null;
+        Browser.OhneSchutz = Environment.GetEnvironmentVariable("MEHRLIY_FREI") is not null;
         foreach (var e in args[1] == "--laden" ? [await Ausgabe.Lade(args[2])] : await Ausgabe.Lies(args[1..], false)) Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(e.Text));
         await Browser.Aufgeraeumt();
         return 0;

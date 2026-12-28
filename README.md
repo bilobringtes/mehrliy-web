@@ -1,8 +1,8 @@
-# EVEL Web
+# Mehrliy Web
 
 *English below.*
 
-EVEL Web liest bekannte öffentliche Webseiten und Dateien und gibt ihren Text als Markdown aus: im Terminal oder als Werkzeug für KI-Programme. Es läuft ganz auf deinem Computer, ohne Konto und ohne Server dazwischen.
+Mehrliy Web liest bekannte öffentliche Webseiten und Dateien und gibt ihren Text als Markdown aus: im Terminal oder als Werkzeug für KI-Programme. Es läuft ganz auf deinem Computer, ohne Konto und ohne Server dazwischen.
 
 Es gibt zwei Fassungen: für den **Mac** (auf dieser Seite beschrieben) und für **Windows** ([Anleitung und Unterschiede](windows/README.md)). Fertige Programme zum Herunterladen gibt es noch nicht, beide baust du selbst.
 
@@ -18,25 +18,25 @@ Braucht macOS 14 oder neuer und Swift 6.2 oder neuer. Geprüft ist es bisher nur
 
 ```bash
 swift build -c release
-.build/release/evel-web --ohne-links https://example.com
-.build/release/evel-web --suche="Kündigungsfrist Probezeit" https://www.gesetze-im-internet.de/bgb/__622.html
-.build/release/evel-web --laden https://example.com/datei.pdf
+.build/release/mehrliy-web --ohne-links https://example.com
+.build/release/mehrliy-web --suche="Kündigungsfrist Probezeit" https://www.gesetze-im-internet.de/bgb/__622.html
+.build/release/mehrliy-web --laden https://example.com/datei.pdf
 ```
 
-`--ohne-links` lässt Verweise weg. `--suche` zeigt nur passende Abschnitte. `--laden` legt ein Dokument (PDF, Office, Text, Bild, höchstens 200 MB, alle zusammen höchstens 1 GB) in „Downloads/EVEL Web“ ab und öffnet es nie. Programme, Installationspakete und Archive werden abgelehnt.
+`--ohne-links` lässt Verweise weg. `--suche` zeigt nur passende Abschnitte. `--laden` legt ein Dokument (PDF, Office, Text, Bild, höchstens 200 MB, alle zusammen höchstens 1 GB) in „Downloads/Mehrliy Web“ ab und öffnet es nie. Programme, Installationspakete und Archive werden abgelehnt.
 
 ## Für KI-Programme
 
-`evel-web mcp` spricht das Model Context Protocol über Ein- und Ausgabe. Einen Netzwerkanschluss gibt es nicht. Beispiel für Claude Code:
+`mehrliy-web mcp` spricht das Model Context Protocol über Ein- und Ausgabe. Einen Netzwerkanschluss gibt es nicht. Beispiel für Claude Code:
 
 ```bash
-claude mcp add evel-web -- /voller/pfad/zu/evel-web mcp
+claude mcp add mehrliy-web -- /voller/pfad/zu/mehrliy-web mcp
 ```
 
 | Werkzeug | Zweck |
 | --- | --- |
 | `seite_lesen` | bis zu vier Adressen lesen, auf Wunsch nur Stellen, die zu Suchwörtern passen |
-| `datei_laden` | ein Dokument in den Ordner „Downloads/EVEL Web“ laden |
+| `datei_laden` | ein Dokument in den Ordner „Downloads/Mehrliy Web“ laden |
 
 ## Schutz
 
@@ -51,19 +51,19 @@ Kein Schutz ist vollständig. Der Warnhinweis erkennt nur bekannte Wendungen, un
 
 - In einem Netz, das selbst einen Proxy verlangt, lädt nichts.
 - Unverschlüsselte Seiten (http) werden nicht gelesen, auch nicht nach einer Umleitung.
-- Zeigt eine Seite kaum Text, wartet EVEL Web bis zu 15 Sekunden auf mehr und warnt, wenn dann noch etwas fehlen könnte. Seiten, die schon viel Text zeigen und später noch mehr einblenden, werden unter Umständen ohne Warnung zu früh gelesen.
+- Zeigt eine Seite kaum Text, wartet Mehrliy Web bis zu 15 Sekunden auf mehr und warnt, wenn dann noch etwas fehlen könnte. Seiten, die schon viel Text zeigen und später noch mehr einblenden, werden unter Umständen ohne Warnung zu früh gelesen.
 - Altes Excel und PowerPoint (xls, ppt), Diagramme und Kommentare in Office-Dateien werden nicht gelesen.
 - Ein Text endet nach 200.000 Zeichen. Das Ergebnis sagt es dann.
 
 ## Lizenz
 
-[Apache 2.0](LICENSE). Die Lizenz gibt kein Recht am Namen „EVEL“.
+[Apache 2.0](LICENSE). Die Lizenz gibt kein Recht am Namen „Mehrliy“.
 
 ---
 
 ## English
 
-EVEL Web reads known public web pages and files and returns their text as Markdown, on the command line or as an MCP tool for AI programs. Everything runs on your computer: no account, no server in between.
+Mehrliy Web reads known public web pages and files and returns their text as Markdown, on the command line or as an MCP tool for AI programs. Everything runs on your computer: no account, no server in between.
 
 There are two versions: one for **macOS** (described here) and one for **Windows** ([build instructions and differences](windows/README.md#english)). There are no ready-made downloads yet; you build it yourself.
 
@@ -74,12 +74,12 @@ The Mac version requires macOS 14+ and Swift 6.2+; tested only on macOS 26 (Appl
 
 ```bash
 swift build -c release
-.build/release/evel-web --ohne-links https://example.com   # without links
-.build/release/evel-web --suche="words" https://…           # matching passages only
-.build/release/evel-web --laden https://…                   # save a document, never opens it; no programs or archives
-.build/release/evel-web mcp                                 # MCP over stdio
+.build/release/mehrliy-web --ohne-links https://example.com   # without links
+.build/release/mehrliy-web --suche="words" https://…           # matching passages only
+.build/release/mehrliy-web --laden https://…                   # save a document, never opens it; no programs or archives
+.build/release/mehrliy-web mcp                                 # MCP over stdio
 ```
 
 Security: the local network is unreachable from any address, redirect, page or file; files are parsed in a sandboxed process without network or file access; page text is framed and marked as untrusted. No protection is complete, see [SECURITY.md](SECURITY.md).
 
-License: [Apache 2.0](LICENSE). It grants no rights to the name "EVEL".
+License: [Apache 2.0](LICENSE). It grants no rights to the name "Mehrliy".

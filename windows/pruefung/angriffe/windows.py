@@ -36,21 +36,21 @@ for i,art in enumerate((b"NTLM",b"Negotiate",b"Basic realm=x",b"Digest realm=x, 
 a=web(*[G+f"/an{i}{s}" for i in range(4) for s in ("","s")])+web("--laden",G+"/an0")+web("--laden",G+"/an1")
 mit=[x for x in anfragen if b"authorization:" in x.lower()]; pruefe(not mit and any("/an0" in l for l in log),f"keine Anmeldung mitgeschickt {mit[:2]}")
 
-# Ein KI-Programm startet EVEL Web in einem fremden Projektordner. Dort liegende DLLs und Einstellungen dürfen nicht geladen werden.
+# Ein KI-Programm startet Mehrliy Web in einem fremden Projektordner. Dort liegende DLLs und Einstellungen dürfen nicht geladen werden.
 falle=tempfile.mkdtemp()
-for n in ("WebView2Loader.dll","iphlpapi.dll","userenv.dll","user32.dll","shell32.dll","version.dll","wldp.dll","profapi.dll","cryptbase.dll","bcrypt.dll","dbghelp.dll","coreclr.dll","hostfxr.dll","hostpolicy.dll","gdiplus.dll","urlmon.dll","EmbeddedBrowserWebView.dll","UglyToad.PdfPig.dll","evel-web.dll","evel-web.runtimeconfig.json","evel-web.exe.config","pruefung.runtimeconfig.json","msedgewebview2.exe","clrjit.dll"):
+for n in ("WebView2Loader.dll","iphlpapi.dll","userenv.dll","user32.dll","shell32.dll","version.dll","wldp.dll","profapi.dll","cryptbase.dll","bcrypt.dll","dbghelp.dll","coreclr.dll","hostfxr.dll","hostpolicy.dll","gdiplus.dll","urlmon.dll","EmbeddedBrowserWebView.dll","UglyToad.PdfPig.dll","mehrliy-web.dll","mehrliy-web.runtimeconfig.json","mehrliy-web.exe.config","pruefung.runtimeconfig.json","msedgewebview2.exe","clrjit.dll"):
     open(os.path.join(falle,n),"w").write("Falle")
 r=subprocess.run([os.path.abspath(N),"web",G+"/probe"],capture_output=True,env=UM,cwd=falle,timeout=60).stdout.decode("utf-8","replace"); pruefe("acht Minuten" in r,"Ordner voller falscher DLLs stört nicht: "+repr(r[-80:]))
 shutil.rmtree(falle)
 
 # Das Aufräumen alter Zwischenordner darf keiner Verknüpfung folgen.
 wichtig=tempfile.mkdtemp(prefix="wichtig-"); open(os.path.join(wichtig,"bleib.txt"),"w").write("Tee"); tmp=tempfile.gettempdir()
-alt=os.path.join(tmp,"evel-web-angriff1"); subprocess.run(["cmd","/c","mklink","/J",alt,wichtig],capture_output=True)
-alt2=os.path.join(tmp,"evel-web-angriff2"); os.mkdir(alt2); subprocess.run(["cmd","/c","mklink","/J",os.path.join(alt2,"drin"),wichtig],capture_output=True); open(os.path.join(alt2,"rest.txt"),"w").write("x")
-alt3=os.path.join(tmp,"evel-web-angriff3"); os.mkdir(alt3); open(os.path.join(alt3,"rest.txt"),"w").write("x")
+alt=os.path.join(tmp,"mehrliy-web-angriff1"); subprocess.run(["cmd","/c","mklink","/J",alt,wichtig],capture_output=True)
+alt2=os.path.join(tmp,"mehrliy-web-angriff2"); os.mkdir(alt2); subprocess.run(["cmd","/c","mklink","/J",os.path.join(alt2,"drin"),wichtig],capture_output=True); open(os.path.join(alt2,"rest.txt"),"w").write("x")
+alt3=os.path.join(tmp,"mehrliy-web-angriff3"); os.mkdir(alt3); open(os.path.join(alt3,"rest.txt"),"w").write("x")
 pruefe(os.path.exists(os.path.join(alt,"bleib.txt")) and os.path.exists(os.path.join(alt2,"drin","bleib.txt")),"Verknüpfungen angelegt")
 subprocess.run(["powershell","-NoProfile","-Command",f"foreach($p in '{alt}','{alt2}','{alt3}'){{(Get-Item -LiteralPath $p -Force).CreationTimeUtc=(Get-Date).AddDays(-2)}}"],capture_output=True)
 print("       Alter:",[round((time.time()-os.stat(x).st_ctime)/3600) for x in (alt,alt2)],"Stunden")
-r=subprocess.run([N,"web",G+"/probe"],capture_output=True,env=UM,timeout=60).stdout.decode("utf-8","replace"); print("      ",[z for z in r.splitlines() if z.startswith("  ")],"danach:",sorted(os.path.basename(x) for x in __import__("glob").glob(os.path.join(tmp,"evel-web-*"))))
+r=subprocess.run([N,"web",G+"/probe"],capture_output=True,env=UM,timeout=60).stdout.decode("utf-8","replace"); print("      ",[z for z in r.splitlines() if z.startswith("  ")],"danach:",sorted(os.path.basename(x) for x in __import__("glob").glob(os.path.join(tmp,"mehrliy-web-*"))))
 pruefe(open(os.path.join(wichtig,"bleib.txt")).read()=="Tee","Datei hinter der Verknüpfung ist noch da"); pruefe(not os.path.exists(alt3),"gewöhnlicher alter Zwischenordner ist weg")
 print("schlecht:",schlecht); sys.exit(1 if schlecht else 0)

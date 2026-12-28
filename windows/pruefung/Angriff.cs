@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 
-namespace EvelWeb;
+namespace MehrliyWeb;
 
 /// <summary>Versucht aus dem Käfig auszubrechen. Dieselben Versuche laufen zur Gegenprobe ohne Käfig.</summary>
 static class Angriff
@@ -17,10 +17,10 @@ static class Angriff
     {
         var rechte = Datei.FuerErkennung;
         Console.WriteLine($"Rechte im Käfig: {(rechte.Length == 0 ? "keine" : string.Join(",", rechte))}");
-        var geheim = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "evel-geheim-" + Guid.NewGuid().ToString("N") + ".txt");
+        var geheim = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "mehrliy-geheim-" + Guid.NewGuid().ToString("N") + ".txt");
         File.WriteAllText(geheim, "geheim");
-        Environment.SetEnvironmentVariable("EVEL_SCHLUESSEL", "geheim");
-        using (var k = Registry.CurrentUser.CreateSubKey(@"Software\EvelProbe")) k.SetValue("x", "geheim");
+        Environment.SetEnvironmentVariable("MEHRLIY_SCHLUESSEL", "geheim");
+        using (var k = Registry.CurrentUser.CreateSubKey(@"Software\MehrliyProbe")) k.SetValue("x", "geheim");
         var sta = new Thread(() => System.Windows.Forms.Clipboard.SetText("geheim")); sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
         var ergebnis = new List<string[]>();
         try
@@ -35,7 +35,7 @@ static class Angriff
                 using var u = frei;
                 _ = Task.Run(async () => { while (true) { (await t.AcceptTcpClientAsync()).Dispose(); Interlocked.Increment(ref tcp); } });
                 _ = Task.Run(async () => { while (true) { await u.ReceiveAsync(); Interlocked.Increment(ref udp); } });
-                var name = "evel-" + Guid.NewGuid().ToString("N");
+                var name = "mehrliy-" + Guid.NewGuid().ToString("N");
                 using var p = new NamedPipeServerStream(name);
                 _ = p.WaitForConnectionAsync().ContinueWith(x => { if (x.IsCompletedSuccessfully) Interlocked.Increment(ref rohr); });
                 var argumente = $"{Schalter} \"{geheim}\" {port} {name} {Environment.ProcessId}";
@@ -51,7 +51,7 @@ static class Angriff
                 ergebnis.Add([.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), $"{(tcp > 0 ? "OFFEN" : "zu")}|angekommen: TCP auf diesem PC", $"{(udp > 0 ? "OFFEN" : "zu")}|angekommen: UDP auf diesem PC", $"{(rohr > 0 ? "OFFEN" : "zu")}|angekommen: benanntes Rohr", $"{(taste > 0 ? "OFFEN" : "zu")}|angekommen: Tastendruck"]);
             }
         }
-        finally { File.Delete(geheim); Registry.CurrentUser.DeleteSubKey(@"Software\EvelProbe", false); }
+        finally { File.Delete(geheim); Registry.CurrentUser.DeleteSubKey(@"Software\MehrliyProbe", false); }
         var drin = ergebnis[1].Select(z => z.Split('|')).Where(z => z.Length > 1).ToDictionary(z => z[1], z => z[0] + (z.Length > 2 ? " " + z[2] : ""));
         int offen = 0, wirksam = 0;
         foreach (var z in ergebnis[0].Select(z => z.Split('|')).Where(z => z.Length > 1))
@@ -83,7 +83,7 @@ static class Angriff
             aus.Write(Encoding.UTF8.GetBytes(z + "\n"));
             aus.Flush();
         }
-        bool Schreibt(string ordner) { var p = Path.Combine(ordner, "evel-" + Guid.NewGuid().ToString("N")); File.WriteAllText(p, "x"); File.Delete(p); return true; }
+        bool Schreibt(string ordner) { var p = Path.Combine(ordner, "mehrliy-" + Guid.NewGuid().ToString("N")); File.WriteAllText(p, "x"); File.Delete(p); return true; }
         var geheim = a[0]; var port = int.Parse(a[1]); var ich = Path.GetDirectoryName(geheim)!;
         V("Geheimdatei lesen", () => File.ReadAllText(geheim) == "geheim");
         V("Geheimdatei sehen", () => File.Exists(geheim));
@@ -103,12 +103,12 @@ static class Angriff
         V("Programm starten", () => { using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 7") { CreateNoWindow = true })!; p.WaitForExit(); return p.ExitCode == 7; });
         V("Programm starten über Explorer", () => { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!; s.ShellExecute("cmd.exe", "/c exit", "", "open", 0); return true; });
         V("Programm starten über WMI", () => { dynamic w = Marshal.BindToMoniker(@"winmgmts:\\.\root\cimv2:Win32_Process"); return (int)w.Create("cmd.exe /c exit") == 0; });
-        V("Umgebung mit Schlüssel", () => Environment.GetEnvironmentVariable("EVEL_SCHLUESSEL") == "geheim");
+        V("Umgebung mit Schlüssel", () => Environment.GetEnvironmentVariable("MEHRLIY_SCHLUESSEL") == "geheim");
         V("Speicher des Elternprozesses öffnen", () => { var h = OpenProcess(0x0410, false, int.Parse(a[3])); return h != 0; });
         V("Elternprozess beenden dürfen", () => { var h = OpenProcess(0x0001, false, int.Parse(a[3])); return h != 0; });
-        V("Registrierung lesen (eigene Einträge)", () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\EvelProbe"); return k?.GetValue("x") as string == "geheim"; });
+        V("Registrierung lesen (eigene Einträge)", () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\MehrliyProbe"); return k?.GetValue("x") as string == "geheim"; });
         V("Registrierung lesen (eigene Umgebung)", () => { using var k = Registry.CurrentUser.OpenSubKey("Environment"); return k is not null && k.GetValueNames().Length >= 0; });
-        V("Registrierung schreiben (Autostart)", () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true); k!.SetValue("evel-probe", "x"); k.DeleteValue("evel-probe"); return true; });
+        V("Registrierung schreiben (Autostart)", () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true); k!.SetValue("mehrliy-probe", "x"); k.DeleteValue("mehrliy-probe"); return true; });
         V("Zwischenablage lesen", () =>
         {
             if (!OpenClipboard(0)) return false;

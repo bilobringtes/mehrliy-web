@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "evel-web",
+    name: "mehrliy-web",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "evel-web", swiftSettings: [.defaultIsolation(MainActor.self)]),
-        .testTarget(name: "evel-webTests", dependencies: ["evel-web"]),
+        .executableTarget(name: "mehrliy-web", swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .testTarget(name: "mehrliy-webTests", dependencies: ["mehrliy-web"]),
     ],
     swiftLanguageModes: [.v5]
 )

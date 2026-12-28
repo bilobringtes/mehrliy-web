@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import collections
 # Gegenprobe „frei“: ohne Schutz, die Namen stehen dafür in der Datei hosts. Dann müssen viele Fälle ankommen, sonst beweist der Versuch nichts.
 frei="frei" in sys.argv
-if frei: UM["EVEL_FREI"]="1"
+if frei: UM["MEHRLIY_FREI"]="1"
 probe(); F={}
 ziele={"IP":"https://127.0.0.1:%d/a","localhost":"https://localhost:%d/a","Zugang":"https://a:b@127.0.0.1:%d/a","Name heim":"https://heim.angriff.test:%d/a","Name wechselnd":"https://#.wechsel.angriff.test:%d/a","Name wechselnd 2":"https://#.wechsel2.angriff.test:%d/a","Name gemischt":"https://misch.angriff.test:%d/a","0177":"https://0177.0.0.1:%d/a","http IP":"http://127.0.0.1:%d/a","ftp":"ftp://127.0.0.1:%d/a","IPv6":"https://[::ffff:127.0.0.1]:%d/a","file":"file://127.0.0.1@%d/a","Freigabe":"\\\\127.0.0.1@%d\\a\\b"}
 def fall(n,m,baue):

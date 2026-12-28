@@ -2,13 +2,13 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 
-namespace EvelWeb;
+namespace MehrliyWeb;
 
 /// <summary>Nur im Prüfprogramm: erfundene Namen für den Angriffsserver, zum Beispiel
-/// EVEL_NAMEN="gut.angriff.test=93.184.215.99;wechsel.angriff.test=93.184.215.98/127.0.0.1". Ein Schrägstrich trennt die Antworten auf die erste, zweite, … Frage.</summary>
+/// MEHRLIY_NAMEN="gut.angriff.test=93.184.215.99;wechsel.angriff.test=93.184.215.98/127.0.0.1". Ein Schrägstrich trennt die Antworten auf die erste, zweite, … Frage.</summary>
 static partial class Adressen
 {
-    static readonly Dictionary<string, string[]> erfunden = (Environment.GetEnvironmentVariable("EVEL_NAMEN") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Select(z => z.Split('=')).ToDictionary(z => z[0], z => z[1].Split('/'));
+    static readonly Dictionary<string, string[]> erfunden = (Environment.GetEnvironmentVariable("MEHRLIY_NAMEN") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Select(z => z.Split('=')).ToDictionary(z => z[0], z => z[1].Split('/'));
     static readonly ConcurrentDictionary<string, int> gefragt = new();
 
     static Task<IPAddress[]> Nachschlagen(string name)

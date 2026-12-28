@@ -17,7 +17,7 @@ jobs:
     runs-on: ${{ matrix.pc }}
     timeout-minutes: 30
     env:
-      EVEL_WEB_LANG: de
+      MEHRLIY_WEB_LANG: de
       PYTHONUTF8: 1
       WAS: ${{ github.event.head_commit.message }}
     defaults:

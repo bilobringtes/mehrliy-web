@@ -2,9 +2,9 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
-using static EvelWeb.Pruefer;
+using static MehrliyWeb.Pruefer;
 
-namespace EvelWeb;
+namespace MehrliyWeb;
 
 /// <summary>Word, Excel und PowerPoint, auch kaputt und bösartig. Dieselben Fälle wie in OfficeTests.swift; alle Dateien entstehen hier.</summary>
 static class OfficeFaelle

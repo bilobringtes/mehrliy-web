@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace EvelWeb;
+namespace MehrliyWeb;
 
 /// <summary>Nur im Prüfprogramm: Welche Programme halten eine Datei fest? Fragt den „Restart Manager“ von Windows.</summary>
 static class Halter

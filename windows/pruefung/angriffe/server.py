@@ -38,7 +38,7 @@ def srv():
     while True: c,_=L.accept(); threading.Thread(target=bed,args=(c,),daemon=True).start()
 threading.Thread(target=srv,daemon=True).start()
 NAMEN="gut.angriff.test=93.184.215.99;heim.angriff.test=127.0.0.1;wechsel.angriff.test=93.184.215.98/127.0.0.1;wechsel2.angriff.test=93.184.215.98/93.184.215.98/127.0.0.1;misch.angriff.test=93.184.215.98,127.0.0.1;router.angriff.test=192.168.178.1"
-UM=dict(os.environ,EVEL_NAMEN=NAMEN,EVEL_WEB_LANG="de")
+UM=dict(os.environ,MEHRLIY_NAMEN=NAMEN,MEHRLIY_WEB_LANG="de")
 G=f"https://gut.angriff.test:{P}"
 def web(*w,frist=150):
     r=subprocess.run([N,"web",*w],capture_output=True,env=UM,timeout=frist)

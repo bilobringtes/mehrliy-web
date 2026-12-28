@@ -91,5 +91,5 @@ with ThreadPoolExecutor(3) as e:
 for f in faelle:
     if f[0] in allein: zeige(eins(f))
 time.sleep(4); u=browser()-vorher
-reste=glob.glob(os.path.join(tempfile.gettempdir(),"evel-web-*")); print("übrig: Browser",len(u),"Ordner",len(reste))
+reste=glob.glob(os.path.join(tempfile.gettempdir(),"mehrliy-web-*")); print("übrig: Browser",len(u),"Ordner",len(reste))
 print("Fälle",len(faelle),"in",round(time.time()-t0),"s, schlecht:",schlecht); sys.exit(1 if schlecht or u else 0)

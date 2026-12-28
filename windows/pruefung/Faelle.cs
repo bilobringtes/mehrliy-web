@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace EvelWeb;
+namespace MehrliyWeb;
 
 /// <summary>Zählt Fehler. Gelungenes wird nur gezählt, damit die Ausgabe lesbar bleibt.</summary>
 static class Pruefer
@@ -18,7 +18,7 @@ static class Pruefer
     public static int Ende(string was) { Console.WriteLine($"{(Fehler == 0 ? "gut   " : "FEHLER")} {was}: {Gut} richtig, {Fehler} falsch"); return Math.Min(Fehler, 99); }
 }
 
-/// <summary>Dieselben Fälle wie in den Tests der Mac-Fassung (Tests/evel-webTests). Ohne Internet.</summary>
+/// <summary>Dieselben Fälle wie in den Tests der Mac-Fassung (Tests/mehrliy-webTests). Ohne Internet.</summary>
 static class Faelle
 {
     static void Pruefe(bool gut, string was) => Pruefer.Pruefe(gut, was);
@@ -38,21 +38,21 @@ static class Faelle
 
     static void RobotsTxt()
     {
-        const string rfc = "user-agent: *\nallow: /p\ndisallow: /", zwei = "user-agent: evel-web\ndisallow: /a\n\nuser-agent: evel-web\ndisallow: /b", danach = "user-agent: evel-web\ndisallow: /a\nuser-agent: other\ndisallow: /b";
+        const string rfc = "user-agent: *\nallow: /p\ndisallow: /", zwei = "user-agent: mehrliy-web\ndisallow: /a\n\nuser-agent: mehrliy-web\ndisallow: /b", danach = "user-agent: mehrliy-web\ndisallow: /a\nuser-agent: other\ndisallow: /b";
         const string abstand = "  User-Agent :  *  # all\n# note\n  disallow :  /c   # trailing";
         foreach (var (robots, pfad, soll) in new[]
         {
             ("", "/x", true), ("user-agent: *\ndisallow: /", "/x", false), ("user-agent: *\ndisallow: /", "/robots.txt", true), ("user-agent: other\ndisallow: /", "/x", true),
             (rfc, "/p", true), (rfc, "/page", true), (rfc, "/folder/x", false),
-            ("user-agent: *\ndisallow: /\nuser-agent: evel-web\nallow: /", "/x", true), ("user-agent: *\nallow: /\nuser-agent: evel-web\ndisallow: /private", "/private/a", false),
-            ("user-agent: *\nallow: /\nuser-agent: evel-web\ndisallow: /private", "/x", true), ("user-agent: *\ndisallow: /\nuser-agent: evel-web\ndisallow: /private", "/x", true),
-            ("user-agent: *\ndisallow: /x\nuser-agent: evel\nallow: /", "/x", false), (zwei, "/a", false), (zwei, "/b", false), (zwei, "/c", true),
-            ("user-agent: foo\nuser-agent: evel-web\ndisallow: /r", "/r", false), (danach, "/b", true), ("User-Agent: EVEL-WEB\nDisallow: /k", "/k", false), ("user-agent: evel-web/1.0\ndisallow: /k", "/k", false),
+            ("user-agent: *\ndisallow: /\nuser-agent: mehrliy-web\nallow: /", "/x", true), ("user-agent: *\nallow: /\nuser-agent: mehrliy-web\ndisallow: /private", "/private/a", false),
+            ("user-agent: *\nallow: /\nuser-agent: mehrliy-web\ndisallow: /private", "/x", true), ("user-agent: *\ndisallow: /\nuser-agent: mehrliy-web\ndisallow: /private", "/x", true),
+            ("user-agent: *\ndisallow: /x\nuser-agent: mehrliy\nallow: /", "/x", false), (zwei, "/a", false), (zwei, "/b", false), (zwei, "/c", true),
+            ("user-agent: foo\nuser-agent: mehrliy-web\ndisallow: /r", "/r", false), (danach, "/b", true), ("User-Agent: MEHRLIY-WEB\nDisallow: /k", "/k", false), ("user-agent: mehrliy-web/1.0\ndisallow: /k", "/k", false),
             ("user-agent: *\ndisallow: /p\nallow: /p", "/p", true), ("user-agent: *\ndisallow: /p\nallow: /page", "/pa", false), ("user-agent: *\ndisallow: /p\nallow: /page", "/page.html", true),
-            ("user-agent: *\ndisallow:", "/x", true), ("user-agent: evel-web\ndisallow:\nuser-agent: *\ndisallow: /", "/x", true),
+            ("user-agent: *\ndisallow:", "/x", true), ("user-agent: mehrliy-web\ndisallow:\nuser-agent: *\ndisallow: /", "/x", true),
             ("User-agent: *\r\nDisallow: /private\r\n", "/private/a", false), ("User-agent: *\r\nDisallow: /private\r\n", "/public", true), ("user-agent: *\rdisallow: /x\r", "/x", false),
             ("\ufeffuser-agent: *\ndisallow: /z", "/z", false), (abstand, "/c/d", false), (abstand, "/d", true), ("disallow: /\nuser-agent: *\nallow: /", "/x", true),
-            ("user-agent: evel-web\ncrawl-delay: 5\nsitemap: https://example.com/s.xml\ndisallow: /q", "/q", false), ("user-agent: foo\nfoo-bar: 1\nuser-agent: evel-web\ndisallow: /r", "/r", false),
+            ("user-agent: mehrliy-web\ncrawl-delay: 5\nsitemap: https://example.com/s.xml\ndisallow: /q", "/q", false), ("user-agent: foo\nfoo-bar: 1\nuser-agent: mehrliy-web\ndisallow: /r", "/r", false),
             ("user-agent: *\ndisallow: /a*/b", "/aa/c/b", false), ("user-agent: *\ndisallow: /a*/b", "/aa/c", true), ("user-agent: *\ndisallow: /*.php", "/x/y.php", false), ("user-agent: *\ndisallow: /*.php", "/x.html", true),
             ("user-agent: *\ndisallow: /*.php$", "/a.php", false), ("user-agent: *\ndisallow: /*.php$", "/a.php?x=1", true), ("user-agent: *\ndisallow: /*.php$", "/a.php5", true),
             ("user-agent: *\ndisallow: /*ab$", "/aab", false), ("user-agent: *\ndisallow: /*ab$", "/abx", true), ("user-agent: *\ndisallow: /a*a$", "/aa", false),
@@ -139,7 +139,7 @@ static class Faelle
         foreach (var (name, soll) in new[] { ("../../.ssh/authorized_keys", "authorized_keys"), ("a/b\\c:d.pdf", "d.pdf"), ("\u202efdp.exe", "fdp.exe"), ("..", "datei"), ("", "datei"), (".zshrc", "zshrc"), ("tee.pdf::$DATA", "$DATA"), ("tee.pdf . .", "tee.pdf"), ("a<b>|?.pdf", "ab.pdf"), ("COM1", "datei COM1") })
             Gleich(Ablage.Name(name), soll, "sauberer Name " + name);
 
-        var ordner = Directory.CreateTempSubdirectory("evel-web-pruefung-").FullName;
+        var ordner = Directory.CreateTempSubdirectory("mehrliy-web-pruefung-").FullName;
         try
         {
             Uri quelle = new("https://nutzer:wort@example.com/tee.pdf?schluessel=1");
@@ -325,7 +325,7 @@ static class Faelle
             ("langes Menü", async () => { var r = await Lies($"<title>Tee</title><nav>{fuell}</nav><div id=a>Kurz</div><script>setTimeout(() => {{ {Setze("Inhalt. " + fuell)} }}, 6000)</script>"); Pruefe(r.S?.Text.Contains("Inhalt.") == true, "langes Menü verdeckt den fehlenden Inhalt: " + r.S?.Text); }),
             ("offene Abfrage", async () =>
             {
-                var r = await Lies($"<title>Tee</title><div id=a>Anmelden</div>{takt}<script>const tell = n => document.dispatchEvent(new Event(n)); tell('evelweb-start'); let done = false; each(6000, () => {{ if (done) return; done = true; {Setze(fuell)}; tell('evelweb-ende') }})</script>");
+                var r = await Lies($"<title>Tee</title><div id=a>Anmelden</div>{takt}<script>const tell = n => document.dispatchEvent(new Event(n)); tell('mehrliyweb-start'); let done = false; each(6000, () => {{ if (done) return; done = true; {Setze(fuell)}; tell('mehrliyweb-ende') }})</script>");
                 Pruefe(r.S?.Text.Contains("acht Minuten") == true, "offene Abfrage: " + r.S?.Text);
             }),
             ("Warnung bei Gerüst", async () => { Pruefe((await Lies("<title>Tee</title><p>Anmelden</p><script>let a = 1</script>")).S?.Unruhig == true, "Gerüst mit Skript ohne Warnung"); Pruefe((await Lies("<title>Tee</title><p>Anmelden</p>")).S?.Unruhig == false, "Warnung ohne Skript"); }),
@@ -380,7 +380,7 @@ static class Faelle
         _ = Task.Factory.StartNew(() => { while (true) { var uhr = Stopwatch.StartNew(); Thread.Sleep(500); stillstand = Math.Max(stillstand, uhr.Elapsed.TotalSeconds); if (uhr.ElapsedMilliseconds > 3000) Console.WriteLine($"       Der PC stand {uhr.Elapsed.TotalSeconds:0} s still."); } }, TaskCreationOptions.LongRunning);
         // Ein kurzer Vorlauf: Der allererste Start des Browsers dauert auf einem frischen PC viel länger.
         await Lies("<p>warm");
-        var frueher = Directory.CreateTempSubdirectory("evel-web-"); frueher.CreationTimeUtc = DateTime.UtcNow.AddHours(-2);
+        var frueher = Directory.CreateTempSubdirectory("mehrliy-web-"); frueher.CreationTimeUtc = DateTime.UtcNow.AddHours(-2);
         await Parallel.ForEachAsync(tests, new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (t, _) =>
         {
             var uhr = Stopwatch.StartNew();
@@ -392,7 +392,7 @@ static class Faelle
         await Task.WhenAll(Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Lies("<title>Tee</title><p>Tee</p><script>setTimeout(() => { for (;;); }, 200)</script>")));
         Pruefe(stillstand < 3, $"Endlosschleifen halten den PC {stillstand:0.0} s an"); Console.WriteLine($"       längster Stillstand bei {Environment.ProcessorCount} Endlosschleifen: {stillstand:0.0} s");
         var warten = Stopwatch.StartNew(); List<string> rest;
-        do { await Browser.Aufgeraeumt(); rest = [.. Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*")]; } while (rest.Count > 0 && warten.Elapsed.TotalSeconds < 40);
+        do { await Browser.Aufgeraeumt(); rest = [.. Directory.EnumerateDirectories(Path.GetTempPath(), "mehrliy-web-*")]; } while (rest.Count > 0 && warten.Elapsed.TotalSeconds < 40);
         Console.WriteLine($"       aufgeräumt nach {warten.Elapsed.TotalSeconds:0.0} s");
         foreach (var o in rest)
         {

@@ -1,5 +1,5 @@
 # Echte Seiten über den Anschluss für KI-Programme, eine nach der anderen: Zeit und Zahl der Wörter, zum Vergleich mit der Mac-Fassung.
-# python messen.py <evel-web>
+# python messen.py <mehrliy-web>
 import json,re,statistics,subprocess,sys,time
 sys.stdout.reconfigure(encoding="utf-8")
 seiten="""https://quotes.toscrape.com/js/
