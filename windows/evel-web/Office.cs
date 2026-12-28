@@ -213,12 +213,13 @@ static class Office
             if (s.Wert("styleId") is { } id) formate[id] = (s.Kind("name")?.Wert("val") ?? "", Zahl(s.Kind("pPr")?.Kind("outlineLvl")));
         var md = new Sammler();
         Bloecke(koerper, formate, md);
-        // Fußnoten: Trennzeichen überspringen
-        var noten = (Teil(zip, "word/footnotes.xml")?.Alle("footnote") ?? []).Where(f => f.Wert("type") is not ("separator" or "continuationSeparator" or "continuationNotice"))
-            .Select(f => string.Join(' ', f.Alle("p").Select(Absatz).Where(t => t != ""))).Where(t => t != "").ToList();
-        if (noten.Count > 0)
+        foreach (var (art, kopf) in new[] { ("footnote", T("Fußnoten", "Footnotes")), ("endnote", T("Endnoten", "Endnotes")) })
         {
-            md.Dazu("## " + T("Fußnoten", "Footnotes"));
+            // Trennzeichen überspringen
+            var noten = (Teil(zip, $"word/{art}s.xml")?.Alle(art) ?? []).Where(f => f.Wert("type") is not ("separator" or "continuationSeparator" or "continuationNotice"))
+                .Select(f => string.Join(' ', f.Alle("p").Select(Absatz).Where(t => t != ""))).Where(t => t != "").ToList();
+            if (noten.Count == 0) continue;
+            md.Dazu("## " + kopf);
             md.Dazu(string.Join('\n', noten.Select((t, i) => $"{i + 1}. {t}")));
         }
         return md.ToString();
@@ -396,7 +397,9 @@ static class Office
     {
         if (!double.IsFinite(s) || s < 0 || s >= (ab1904 ? 2_957_004 : 2_958_466)) return null;
         var tage = (int)Math.Floor(s);
-        var sekunden = (int)Math.Round((s - tage) * 86_400) % 86_400;
+        var sekunden = (int)Math.Round((s - tage) * 86_400);
+        // Knapp vor Mitternacht rundet Excel auf den nächsten Tag.
+        if (sekunden == 86_400) { if (ab1904 || s >= 1) return DatumsText(tage + 1, ab1904); return "00:00"; }
         // Excel rechnet 1900 fälschlich mit einem 29. Februar.
         var tag = ab1904 ? new DateTime(1904, 1, 1).AddDays(tage).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : tage == 0 ? "" : tage == 60 ? "1900-02-29"
             : new DateTime(1899, 12, tage < 60 ? 31 : 30).AddDays(tage).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

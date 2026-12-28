@@ -242,6 +242,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             return;
         }
         a.Cancel = true;
+        // Manche Seiten wollen eine App öffnen. Das geschieht nie, die offene Seite bleibt aber lesbar.
+        if (!a.IsRedirected && nummer != 0 && ziel is not null && ziel.Scheme is not ("http" or "https")) return;
         var beendet = abgelehnt[a.NavigationId] = Neu();
         pruefung = Pruefe(a.Uri, ziel, beendet.Task);
     }
@@ -288,12 +290,15 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     {
         if (html is not null || datei is not null || geladen.Task.IsCompleted || a.Response.StatusCode != 200 || !Uri.TryCreate(a.Request.Uri, UriKind.Absolute, out var u) || u != aktuell) return;
         var art = a.Response.Headers.Contains("Content-Type") ? a.Response.Headers.GetHeader("Content-Type").Split(';')[0].Trim().ToLowerInvariant() : "";
-        if (art == "" || art.StartsWith("text/", StringComparison.Ordinal) || art.EndsWith("xml", StringComparison.Ordinal) || art.EndsWith("json", StringComparison.Ordinal)) return;
+        if (!IstRtf(art, u) && (art == "" || art.StartsWith("text/", StringComparison.Ordinal) || art.EndsWith("xml", StringComparison.Ordinal) || art.EndsWith("json", StringComparison.Ordinal))) return;
         if (art.StartsWith("video/", StringComparison.Ordinal) || art.StartsWith("audio/", StringComparison.Ordinal)) { geladen.TrySetException(new LeseFehler(Grund.KeineSeite)); return; }
         datei = aktuell;
         geladen.TrySetResult();
         kern.Stop();
     }
+
+    /// <summary>Viele Server nennen RTF „Text“. Der Browser zeigte dann die Steuerzeichen statt des Textes.</summary>
+    public static bool IstRtf(string art, Uri u) => art == "text/rtf" || art == "text/plain" && u.AbsolutePath.EndsWith(".rtf", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Wartet, bis die Seite da ist, auch nach Umleitungen. Wahr: Die Zeit war um, aber ein Teil ist da.</summary>
     async Task<bool> Warte()

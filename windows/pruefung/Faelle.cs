@@ -115,8 +115,11 @@ static class Faelle
         // Auch das Ziel einer Umleitung muss erlaubt, öffentlich und verschlüsselt sein.
         Robots.Bekannt["https://8.8.8.8/robots.txt"] = (new RobotsRegeln("user-agent: *\ndisallow: /zu", Browser.Name), DateTime.UtcNow);
         foreach (var (a, regeln, soll) in new (string, bool, Grund?)[] { ("https://8.8.8.8/zu/a.pdf", true, Grund.Verboten), ("https://8.8.8.8/auf/a.pdf", true, null), ("https://8.8.8.8/zu/a.pdf", false, null), ("https://127.0.0.1/", true, Grund.EigenesNetz),
-            ("https://192.168.178.1/", true, Grund.EigenesNetz), ("https://[::1]/", true, Grund.EigenesNetz), ("https://localhost/", true, Grund.EigenesNetz), ("http://192.168.178.1/", true, Grund.EigenesNetz), ("http://8.8.8.8/", true, Grund.Ungesichert), ("ftp://8.8.8.8/", true, Grund.EigenesNetz) })
+            ("https://192.168.178.1/", true, Grund.EigenesNetz), ("https://[::1]/", true, Grund.EigenesNetz), ("https://localhost/", true, Grund.EigenesNetz), ("http://192.168.178.1/", true, Grund.EigenesNetz), ("http://8.8.8.8/", true, Grund.Ungesichert), ("ftp://8.8.8.8/", true, Grund.Gescheitert) })
             Gleich((await Pruefer.Fehlschlag(() => Laden.PruefeZiel(new(a), regeln, default)))?.Grund, soll, "Umleitung auf " + a);
+        // Viele Server nennen RTF „Text“.
+        foreach (var (art, a, soll) in new[] { ("text/rtf", "https://example.com/a", true), ("text/plain", "https://example.com/Tee.RTF", true), ("text/plain", "https://example.com/tee.txt", false), ("text/html", "https://example.com/Datei:tee.rtf", false) })
+            Gleich(Leser.IstRtf(art, new(a)), soll, $"RTF als {art}: {a}");
         // Keine Website ist ausgenommen, auch nicht für direkt genannte Dateien.
         Robots.Bekannt["https://github.com/robots.txt"] = (new RobotsRegeln("user-agent: *\ndisallow: /*/raw/", Browser.Name), DateTime.UtcNow);
         Pruefe(!await Robots.Erlaubt(new("https://github.com/a/b/raw/main/x.pdf")), "Ausnahme für /raw/");
@@ -342,8 +345,18 @@ static class Faelle
                 Robots.Bekannt["https://example.com/robots.txt"] = (new RobotsRegeln("user-agent: *\ndisallow: /zu", Browser.Name), DateTime.UtcNow);
                 var gut = await Lies("302 https://example.com/ziel", regeln: true);
                 Pruefe(gut.S?.Text == "Nach der Umleitung." && gut.S.Adresse.AbsoluteUri == "https://example.com/ziel", $"Umleitung vom Server: {gut.Zeit:0.0} s {gut.F?.Message} {gut.S?.Text}");
-                foreach (var (ziel, soll) in new[] { ("https://example.com/zu/a", Grund.Verboten), ("http://example.com/ziel", Grund.Ungesichert), ("https://192.168.178.1/", Grund.EigenesNetz), ("https://localhost/", Grund.EigenesNetz) })
+                foreach (var (ziel, soll) in new[] { ("https://example.com/zu/a", Grund.Verboten), ("http://example.com/ziel", Grund.Ungesichert), ("https://192.168.178.1/", Grund.EigenesNetz), ("https://localhost/", Grund.EigenesNetz), ("meineapp://x", Grund.Gescheitert) })
                     Gleich((await Lies("302 " + ziel, regeln: true)).F?.Grund, soll, "Umleitung vom Server auf " + ziel);
+            }),
+            ("App öffnen", async () =>
+            {
+                foreach (var ziel in new[] { "meineapp://x", "mailto:a@example.com" })
+                foreach (var davor in new[] { true, false })
+                {
+                    var wunsch = $"<script>location = '{ziel}'</script>";
+                    var r = await Lies("<title>Tee</title>" + (davor ? wunsch : "") + $"<p>{fuell}</p>" + (davor ? "" : wunsch));
+                    Pruefe(r.S?.Text.Contains("acht Minuten") == true && r.Zeit < 10, $"App öffnen mit {ziel}, vor dem Text {davor}: {r.Zeit:0.0} s {r.F?.Message}");
+                }
             }),
             ("Umleitung", async () =>
             {

@@ -62,10 +62,11 @@ static class OfficeFaelle
         + "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"Heading 1\"/><w:pPr><w:outlineLvl w:val=\"0\"/></w:pPr></w:style></w:styles>";
     static string Kern(string titel) => $"{kopf}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{titel}</dc:title></cp:coreProperties>";
 
-    static byte[] Docx(string dokument, string? noten = null, string? kern = null)
+    static byte[] Docx(string dokument, string? noten = null, string? kern = null, string? enden = null)
     {
         List<Teil> t = [Klein("word/document.xml", dokument), Klein("word/styles.xml", formate)];
         if (noten is not null) t.Add(Klein("word/footnotes.xml", noten));
+        if (enden is not null) t.Add(Klein("word/endnotes.xml", enden));
         if (kern is not null) t.Add(Klein("docProps/core.xml", kern));
         return MachZip([.. t]);
     }
@@ -81,11 +82,11 @@ static class OfficeFaelle
             + Tab(Zeile(Zelle(P(R("Name"))), Zelle(P(R("Wert")))), Zeile(Zelle(P(R("a|b"))), Zelle(P(R("x") + BR + R("y")))))
             + Tab(Zeile(Zelle(P(R("A"))), Zelle(P(R("Text")) + Tab(Zeile(Zelle(P(R("Innen"))))))));
         var noten = $"{kopf}<w:footnotes xmlns:w=\"{W}\"><w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:id=\"1\"><w:p><w:r><w:footnoteRef/></w:r>{R("Fußnote eins")}</w:p></w:footnote></w:footnotes>";
-        return Docx(Dok(k), noten, Kern("Mein Titel"));
+        return Docx(Dok(k), noten, Kern("Mein Titel"), noten.Replace("footnote", "endnote").Replace("Fußnote", "Endnote"));
     }
 
     const string vorlageText = "# Haupttitel\n\n## Abschnitt Größe äöü ß\n\n# Kapitel\n\n### Gliederung\n\n- Punkt A\n  - Unterpunkt\n- Punkt B\n\nVor Nach\n\nZeile1\nZeile2\n\nNeu\n\nSeite\n\nSichtbar\n\nChoice Text\n\n"
-        + "| Name | Wert |\n| --- | --- |\n| a/b | x y |\n\n| A | Text Innen |\n| --- | --- |\n\n## Fußnoten\n\n1. Fußnote eins";
+        + "| Name | Wert |\n| --- | --- |\n| a/b | x y |\n\n| A | Text Innen |\n| --- | --- |\n\n## Fußnoten\n\n1. Fußnote eins\n\n## Endnoten\n\n1. Endnote eins";
 
     // Excel
     static string Blatt(string zeilen) => $"{kopf}<worksheet xmlns=\"{X}\"><sheetData>{zeilen}</sheetData></worksheet>";
@@ -172,7 +173,7 @@ static class OfficeFaelle
             "| x | 2 |", "| a/b |", "## Versteckt (ausgeblendet)", "|  |  | Nur C5 |\n| --- | --- | --- |" }) Pruefe(x.Contains(z), $"Excel ohne «{z.ReplaceLineEndings("⏎")}»: {x.ReplaceLineEndings("⏎")}");
         Pruefe(x.IndexOf("## Sparse", StringComparison.Ordinal) < x.IndexOf("## Daten", StringComparison.Ordinal), "Reihenfolge der Blätter");
         foreach (var (wert, ab, soll) in new (double, bool, string?)[] { (45658, false, "2025-01-01"), (59, false, "1900-02-28"), (60, false, "1900-02-29"), (61, false, "1900-03-01"), (1, false, "1900-01-01"), (45658.5, false, "2025-01-01 12:00"), (45658.5 + 7.0 / 86_400, false, "2025-01-01 12:00:07"),
-            (0.25, false, "06:00"), (0, true, "1904-01-01"), (-1, false, null), (1e300, false, null), (2_958_465, false, "9999-12-31"), (2_958_465, true, null) }) Gleich(Office.DatumsText(wert, ab), soll, $"Datum {wert}");
+            (0.25, false, "06:00"), (45658.9999999, false, "2025-01-02"), (0.9999999, false, "00:00"), (0, true, "1904-01-01"), (-1, false, null), (1e300, false, null), (2_958_465, false, "9999-12-31"), (2_958_465, true, null) }) Gleich(Office.DatumsText(wert, ab), soll, $"Datum {wert}");
         Pruefe(Lies(Xlsx(true, ("Neu", null, "worksheets/sheet1.xml", Blatt("<row r=\"1\"><c r=\"A1\" s=\"1\"><v>0</v></c><c r=\"B1\" s=\"1\"><v>1</v></c></row>")))).Text.Contains("| 1904-01-01 | 1904-01-02 |"), "Zählung ab 1904");
         var gross = Lies(Xlsx(false, ("Gross", null, "worksheets/sheet1.xml", Blatt(string.Concat(Enumerable.Range(1, 5001).Select(i => $"<row r=\"{i}\">{C("A" + i, "z" + i)}</row>")))))).Text;
         Pruefe(gross.Contains("(gekürzt)") && gross.Split('\n').Count(z => z.StartsWith('|')) == 5001, "Grenze von 5000 Zeilen");

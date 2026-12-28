@@ -152,10 +152,11 @@ private func coreXML(title: String?) -> String {
     return XML_HEAD + "<cp:coreProperties xmlns:cp=\"\(NS_CP)\" xmlns:dc=\"\(NS_DC)\">" + t + "</cp:coreProperties>"
 }
 
-private func docxData(body: String, footnotes: String? = nil, core: String? = nil, styles: Bool = true) -> Data {
+private func docxData(body: String, footnotes: String? = nil, endnotes: String? = nil, core: String? = nil, styles: Bool = true) -> Data {
     var items = [deflated("word/document.xml", Array(body.utf8))]
     if styles { items.append(deflated("word/styles.xml", Array(W_STYLES.utf8))) }
     if let f = footnotes { items.append(deflated("word/footnotes.xml", Array(f.utf8))) }
+    if let e = endnotes { items.append(deflated("word/endnotes.xml", Array(e.utf8))) }
     if let c = core { items.append(deflated("docProps/core.xml", Array(c.utf8))) }
     return Data(makeZip(items))
 }
@@ -191,14 +192,15 @@ private func handmadeDocx() -> Data {
         + "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"
         + "<w:footnote w:id=\"1\"><w:p><w:r><w:footnoteRef/></w:r>" + r("Fußnote eins") + "</w:p></w:footnote>"
         + "</w:footnotes>"
-    return docxData(body: wDoc(body), footnotes: fn, core: coreXML(title: "Mein Titel"))
+    let en = XML_HEAD + "<w:endnotes xmlns:w=\"\(NS_W)\"><w:endnote w:type=\"separator\" w:id=\"-1\"><w:p>" + r("weg") + "</w:p></w:endnote><w:endnote w:id=\"1\"><w:p>" + r("Endnote eins") + "</w:p></w:endnote></w:endnotes>"
+    return docxData(body: wDoc(body), footnotes: fn, endnotes: en, core: coreXML(title: "Mein Titel"))
 }
 
 private let HANDMADE_EXPECTED = "# Haupttitel\n\n## Abschnitt Größe äöü ß\n\n# Kapitel\n\n### Gliederung\n\n"
     + "- Punkt A\n  - Unterpunkt\n- Punkt B\n\nVor Nach\n\nZeile1\nZeile2\n\nNeu\n\nSeite\n\nSichtbar\n\nChoice Text\n\n"
     + "| Name | Wert |\n| --- | --- |\n| a/b | x y |\n\n"
     + "| A | Text Innen |\n| --- | --- |\n\n"
-    + "## Fußnoten\n\n1. Fußnote eins"
+    + "## Fußnoten\n\n1. Fußnote eins\n\n## Endnoten\n\n1. Endnote eins"
 
 // MARK: - Test-Bausteine: Excel
 
@@ -571,6 +573,7 @@ final class OfficeTests: XCTestCase {
         XCTAssertTrue(Office.dateText(0.25, false) == "06:00", "datum: nur Uhrzeit")
         let feld = "<w:r><w:pict><w:txbxContent>" + para(r("Im Textfeld")) + "</w:txbxContent></w:pict></w:r>"
         XCTAssertTrue(textOf(read(docxData(body: wDoc(para(r("Davor") + feld))))) == "Davor Im Textfeld", "docx: Text im Textfeld")
+        XCTAssertTrue(Office.dateText(45658.9999999, false) == "2025-01-02" && Office.dateText(0.9999999, false) == "00:00", "datum: auf Mitternacht gerundet -> nächster Tag")
         XCTAssertTrue(Office.dateText(0, true) == "1904-01-01", "datum: 1904-System 0 -> 1904-01-01")
         XCTAssertTrue(Office.dateText(-1, false) == nil && Office.dateText(1e300, false) == nil, "datum: ungültige Werte -> nil")
 

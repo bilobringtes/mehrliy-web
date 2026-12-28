@@ -35,7 +35,7 @@ static class Laden
     /// <summary>Jedes Ziel muss öffentlich, verschlüsselt und vom Anbieter erlaubt sein.</summary>
     public static async Task PruefeZiel(Uri ziel, bool mitRegeln, CancellationToken ende)
     {
-        if (ziel.Scheme is not ("http" or "https")) throw new LeseFehler(Grund.EigenesNetz);
+        if (ziel.Scheme is not ("http" or "https")) throw new LeseFehler(Grund.Gescheitert, T("Sie leitet auf etwas um, das keine Webseite ist.", "it redirects to something that is not a web page."));
         await Pruefe(ziel.IdnHost);
         if (ziel.Scheme != "https") throw new LeseFehler(Grund.Ungesichert);
         if (mitRegeln && !await Robots.Erlaubt(ziel, ende)) throw new LeseFehler(Grund.Verboten);

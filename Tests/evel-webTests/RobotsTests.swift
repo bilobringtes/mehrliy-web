@@ -125,6 +125,14 @@ final class RobotsTests: XCTestCase {
         XCTAssertFalse(RobotsRules("User-Agent: EVEL-WEB\nDisallow: /k", product: "evel-web").allows(URL(string: "https://example.com/k")!))
     }
 
+    /// Lange Muster, die fast passen, gegen eine sehr lange Adresse: Schritt für Schritt verglichen dauerte das im fertigen Programm eine halbe Minute.
+    func testLongPatternsFinishQuickly() {
+        let rules = (0..<100).map { "disallow: /*" + String(repeating: "a", count: 950) + "b\($0)" }.joined(separator: "\n")
+        let started = Date()
+        XCTAssertTrue(allowed("user-agent: *\n" + rules, "/" + String(repeating: "a", count: 20_000)))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+
     /// Fünftausend Sterne gegen einen 2000 Zeichen langen Pfad: darf nicht hängen.
     func testManyStarsFinishQuickly() {
         let noMatch = "user-agent: *\ndisallow: /" + String(repeating: "*a", count: 5000)

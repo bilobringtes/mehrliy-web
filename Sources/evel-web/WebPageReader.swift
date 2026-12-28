@@ -578,6 +578,11 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
         let isMain = action.targetFrame?.isMainFrame ?? true
         let scheme = action.request.url?.scheme?.lowercased() ?? ""
         if !isMain && ["about", "blob", "data"].contains(scheme) { return .allow }
+        // Manche Seiten wollen eine App öffnen. Das geschieht nie, gelesen wird, was schon da ist.
+        if isMain, !["http", "https"].contains(scheme) {
+            refusal = .failed("Sie leitet auf etwas um, das keine Webseite ist.")
+            return .cancel
+        }
         var isAllowed = false
         if ["http", "https"].contains(scheme), let host = action.request.url?.host() { isAllowed = await WebAddress.isPublic(host: host) == true }
         if !isAllowed && isMain { refuse(.localAddress) }
@@ -609,13 +614,18 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
             }
             return .cancel
         }
-        guard response.canShowMIMEType, type.hasPrefix("text/") || type.hasSuffix("xml") || type.hasSuffix("json") else {
+        guard response.canShowMIMEType, !Self.isRichText(type, response.response.url), type.hasPrefix("text/") || type.hasSuffix("xml") || type.hasSuffix("json") else {
             // Viele Server liefern Dateien ohne genaue Angabe. Was es ist, zeigt dann erst der Inhalt.
             if response.response.url?.scheme == "https", !type.hasPrefix("video/"), !type.hasPrefix("audio/") { file = response.response.url }
             finish(file == nil ? .failure(WebPageError.notAPage) : .success(()))
             return .cancel
         }
         return .allow
+    }
+
+    /// Viele Server nennen RTF „Text“. WebKit zeigte dann die Steuerzeichen statt des Textes.
+    static func isRichText(_ type: String, _ url: URL?) -> Bool {
+        type == "text/rtf" || type == "text/plain" && url?.pathExtension.lowercased() == "rtf"
     }
 
     /// Nur die normale Prüfung des Zertifikats. Nie Passwörter und nie Zertifikate aus dem Schlüsselbund.
@@ -625,7 +635,7 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(.success(())) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(.failure(Self.readable(error))) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(.failure(Self.readable(error))) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(.failure(refusal ?? Self.readable(error))) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(.failure(WebPageError.failed("Der Browser wurde beendet."))) }
 
     static func readable(_ error: Error) -> WebPageError {

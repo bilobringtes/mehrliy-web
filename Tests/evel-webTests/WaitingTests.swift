@@ -94,6 +94,19 @@ final class WaitingTests: XCTestCase {
         XCTAssertTrue(page.text.contains("acht Minuten"), page.text)
     }
 
+    /// Der Wunsch, eine App zu öffnen, wird nie erfüllt, der Text davor aber gelesen. Steht der Wunsch vor dem Text, bricht WebKit das Laden ab; dann stimmt die Meldung.
+    func testAPageThatWantsToOpenAnAppIsStillRead() async throws {
+        for target in ["meineapp://x", "mailto:a@example.com"] {
+            let wish = "<script>location = '\(target)'</script>"
+            let page = try await WebPageReader.read(html: "<title>Tee</title><p>\(filler)</p>\(wish)")
+            XCTAssertTrue(page.text.contains("acht Minuten"), target)
+            do {
+                _ = try await WebPageReader.read(html: "<title>Tee</title>\(wish)<p>\(filler)</p>")
+                XCTFail(target)
+            } catch { XCTAssertEqual(error as? WebPageError, .failed("Sie leitet auf etwas um, das keine Webseite ist."), target) }
+        }
+    }
+
     /// Ohne Grenze hinge der Aufruf für immer.
     func testAnEndlessLoopIsGivenUp() async throws {
         let started = Date()

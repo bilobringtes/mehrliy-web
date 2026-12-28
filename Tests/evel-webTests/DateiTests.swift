@@ -186,4 +186,12 @@ final class DateiTests: XCTestCase {
         for lang in [String(repeating: "ü", count: 300) + ".pdf", "a." + String(repeating: "b", count: 117)] {
             XCTAssertNotEqual(try Ablage.sichern(Data("1".utf8), vorschlag: lang, quelle: quelle, in: ordner), try Ablage.sichern(Data("2".utf8), vorschlag: lang, quelle: quelle, in: ordner)) }
     }
+
+    /// Viele Server nennen RTF „Text“. Ohne diese Ausnahme stünden die Steuerzeichen im Ergebnis.
+    @MainActor func testRichTextServedAsTextIsReadAsAFile() {
+        for (type, address, expected) in [("text/rtf", "https://example.com/a", true), ("text/plain", "https://example.com/Tee.RTF", true),
+                                          ("text/plain", "https://example.com/tee.txt", false), ("text/html", "https://example.com/Datei:tee.rtf", false)] {
+            XCTAssertEqual(WebPageReader.isRichText(type, URL(string: address)), expected, address)
+        }
+    }
 }

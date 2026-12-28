@@ -474,17 +474,18 @@ nonisolated enum Office {
         var md = MdBuilder()
         docxBlocks(body, styles, &md)
 
-        // Fußnoten: Trennzeichen überspringen
-        if let fn = try part(zip, "word/footnotes.xml") {
+        // Trennzeichen überspringen
+        for (kind, heading) in [("footnote", "Fußnoten"), ("endnote", "Endnoten")] {
+            guard let notes = try part(zip, "word/\(kind)s.xml") else { continue }
             var items: [String] = []
-            for f in fn.all("footnote") {
+            for f in notes.all(kind) {
                 let type = f.attr("type") ?? ""
                 if ["separator", "continuationSeparator", "continuationNotice"].contains(type) { continue }
                 let t = f.all("p").map { docxParagraph($0) }.filter { !$0.isEmpty }.joined(separator: " ")
                 if !t.isEmpty { items.append(t) }
             }
             if !items.isEmpty {
-                md.add("## Fußnoten")
+                md.add("## " + heading)
                 let list = items.enumerated().map { "\($0.offset + 1). \($0.element)" }
                 md.add(list.joined(separator: "\n"))
             }
@@ -799,6 +800,8 @@ nonisolated enum Office {
         let whole = s.rounded(.down)
         let days = Int(whole)
         let secs = Int(((s - whole) * 86_400).rounded())
+        // Knapp vor Mitternacht rundet Excel auf den nächsten Tag.
+        if secs == 86_400, d1904 || s >= 1 { return dateText(whole + 1, d1904) }
 
         var datePart: String? = nil
         if d1904 {

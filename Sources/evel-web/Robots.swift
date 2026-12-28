@@ -156,11 +156,11 @@ private nonisolated func startsAt(_ i: Int, with p: [UInt8], in t: [UInt8]) -> B
     return p.indices.allSatisfy { t[i + $0] == p[$0] }
 }
 
+// `memmem` von macOS: Schritt für Schritt gesucht, hielte eine präparierte Datei mit einer sehr langen Adresse das Programm eine halbe Minute auf.
 private nonisolated func indexOf(_ p: [UInt8], in t: [UInt8], from: Int) -> Int? {
-    var i = from
-    while i + p.count <= t.count {
-        if startsAt(i, with: p, in: t) { return i }
-        i += 1
+    if p.isEmpty { return from }
+    return t.withUnsafeBytes { text in
+        guard let start = text.baseAddress, let found = memmem(start + from, t.count - from, p, p.count) else { return nil }
+        return UnsafeRawPointer(found) - start
     }
-    return nil
 }
