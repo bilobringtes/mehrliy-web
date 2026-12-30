@@ -201,11 +201,12 @@ static class AltesOfficeFaelle
     public static void Alle()
     {
         // Excel
-        var mappe = ZweiBlaetter();
+        var biff = ZweiBlaetter();
+        var mappe = Behaelter(("Workbook", biff));
         var text = Xls.Markdown(mappe);
         Pruefe(text == ZweiBlaetterSoll(), $"Excel: Blätter und Zellen «{text?.ReplaceLineEndings("⏎")}»");
         Pruefe(Xls.Markdown(Behaelter(("Dummy", Nul(10)))) is null, "Excel: ohne Arbeitsmappe ist es keine Tabelle");
-        Gleich(FehlerVon(() => Xls.Markdown(Behaelter(("Book", mappe)))), Datei.Fehler.AltesXls, "Excel 5 (Book)");
+        Gleich(FehlerVon(() => Xls.Markdown(Behaelter(("Book", biff)))), Datei.Fehler.AltesXls, "Excel 5 (Book)");
         Gleich(FehlerVon(() => Xls.Markdown(Behaelter(("Workbook", Mappe(["Name"], [("A", 0)], [Blatt(Text(0, 0, 0))], Rec(0x002F, L16(0), Nul(4))))))), Datei.Fehler.Passwort, "Excel mit Passwort");
         var zeilen = Cat(Enumerable.Range(0, 5001).Select(r => Zahl(r, 0, 0, r)).ToArray());
         var gross = Xls.Markdown(Behaelter(("Workbook", Mappe(["Name"], [("Lang", 0)], [Blatt(zeilen)]))))!;
