@@ -6,7 +6,7 @@ namespace MehrliyWeb;
 /// <summary>Reiner Text aus alten Word-Dateien (.doc seit Word 97) und RTF. Läuft nur im Käfig.</summary>
 static class Word97
 {
-    static readonly Encoding westlich = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
+    internal static readonly Encoding westlich = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
     // .doc: eine Datei voller kleiner Dateien. Der Text steht in „WordDocument“, wo welches Stück liegt, steht in „0Table“ oder „1Table“.
 
@@ -48,7 +48,8 @@ static class Word97
     static int U16(byte[] b, int o) => BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(o));
     static int I32(byte[] b, int o) => BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(o));
 
-    sealed class Verbund
+    /// <summary>Der OLE2-Behälter. Auch für alte Excel- und PowerPoint-Dateien (Xls.cs, Ppt.cs).</summary>
+    internal sealed class Verbund
     {
         readonly byte[] d;
         readonly int block, grenze;
@@ -96,6 +97,15 @@ static class Word97
         }
 
         static int[] Zahlen(byte[] b) => [.. Enumerable.Range(0, b.Length / 4).Select(i => I32(b, 4 * i))];
+
+        public bool Hat(string name) => dateien.ContainsKey(name);
+
+        /// <summary>Wie Lies, aber wirft, wenn der Strom kürzer ist als angegeben: sonst fehlten Zellen oder Folien still.</summary>
+        public byte[] Ganz(string name)
+        {
+            var daten = Lies(name) ?? throw new OfficeFehler(Datei.Fehler.Beschaedigt);
+            return daten.Length == dateien[name].Laenge ? daten : throw new OfficeFehler(Datei.Fehler.Beschaedigt);
+        }
 
         public byte[]? Lies(string name)
         {

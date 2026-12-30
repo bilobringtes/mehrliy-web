@@ -79,17 +79,19 @@ static class Skripte
     let filtering = true;
     const line = t => t.replace(/\s+/g, ' ').trim();
     const children = e => e.tagName === 'SLOT' && e.assignedNodes().length ? e.assignedNodes() : (e.shadowRoot || e).childNodes;
+    // Unsichtbarer Elternteil (visibility): Text wird nur ausgegeben, wenn er selbst sichtbar ist. Ein sichtbares Kind holt ihn zurück.
+    const shown = e => !e || getComputedStyle(e).visibility === 'visible';
     const walk = node => {
-        if (node.nodeType === 3) return node.data.replace(/\s+/g, ' ');
+        if (node.nodeType === 3) return shown(node.parentElement) ? node.data.replace(/\s+/g, ' ') : '';
         if (node.nodeType !== 1) return '';
         const tag = node.tagName.toUpperCase();
         if (skipped.has(tag)) return '';
         const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden') return '';
+        if (style.display === 'none') return '';
         if (filtering && node !== root && isClutter(node)) return '';
         if (tag === 'BR') return '\n';
         if (tag === 'HR') return '\n\n---\n\n';
-        if (tag === 'IMG') return line(node.alt || '') ? ` [Bild: ${line(node.alt)}] ` : '';
+        if (tag === 'IMG') return shown(node) && line(node.alt || '') ? ` [Bild: ${line(node.alt)}] ` : '';
         if (tag === 'PRE') return '\n\n```\n' + node.innerText.trim() + '\n```\n\n';
         if (tag === 'TABLE' && !node.querySelector('table') && node.rows.length > 1) {
             const rows = [...node.rows].map(r => [...r.cells].map(c => line(walk(c)).replace(/\|/g, '/'))).filter(r => r.some(c => c));

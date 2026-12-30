@@ -30,8 +30,99 @@ static class Faelle
 
     public static async Task<int> Regeln()
     {
-        RobotsTxt(); SchutzFaelle(); await Adresse(); Speichern(); AusgabeFaelle(); await Merken(); await Protokoll();
-        return Pruefer.Ende("Regeln, Schutz, Ausgabe, Gedächtnis, Protokoll");
+        RobotsTxt(); SchutzFaelle(); await Adresse(); Speichern(); AusgabeFaelle(); await Merken(); await Protokoll(); await WebsiteFaelle(); await NeuFaelle();
+        return Pruefer.Ende("Regeln, Schutz, Ausgabe, Gedächtnis, Protokoll, ganze Website, Was ist neu");
+    }
+
+    // Ganze Website und „Was ist neu?“: ohne Netz, mit gefälschten Seiten.
+
+    static async Task WebsiteFaelle()
+    {
+        static Seite S(string adresse, params string[] verweise) => new(new Uri(adresse), "Tee", "Der Tee zieht. " + adresse, verweise: verweise);
+        var seiten = new Dictionary<string, Seite>
+        {
+            // Die Startseite verlinkt zwei Seiten im Ordner, eine fremde, eine Datei, und eine Umleitung nach außen.
+            ["https://beispiel.de/a/"] = S("https://beispiel.de/a/", "https://beispiel.de/a/b", "https://beispiel.de/a/c", "https://beispiel.de/x/fremd", "https://anderer.de/a/d", "https://beispiel.de/a/bild.png", "https://beispiel.de/a/r"),
+            ["https://beispiel.de/a/b"] = S("https://beispiel.de/a/b", "https://beispiel.de/a/"),
+            ["https://beispiel.de/a/c"] = S("https://beispiel.de/a/c"),
+            ["https://beispiel.de/a/r"] = S("https://fremd.de/x"),
+        };
+        Func<string, bool, Task<Seite>> lesen = (adresse, _) => seiten.TryGetValue(adresse, out var s) ? Task.FromResult(s) : throw new LeseFehler(Grund.Status, status: 404);
+        var ausgegeben = new List<string>();
+        var bericht = await Website.Lies("https://beispiel.de/a/", 10, "", true, ausgegeben.Add, lesen: lesen);
+        Gleich(bericht.Gelesen, 3, "Website: Startseite und zwei Seiten im Ordner gelesen");
+        Gleich(bericht.Ausserhalb, 1, "Website: Umleitung nach außen gezählt, nicht ausgegeben");
+        Gleich(bericht.Offen, 0, "Website: nichts mehr offen");
+        Pruefe(bericht.Ok && ausgegeben.Count == 3 && ausgegeben.Any(b => b.Contains("https://beispiel.de/a/c")), "Website: alle drei Blöcke ausgegeben");
+        Pruefe(!ausgegeben.Any(b => b.Contains("fremd") || b.Contains("anderer.de") || b.Contains("bild.png")), "Website: fremde Adressen oder Dateien ausgegeben");
+        var knapp = await Website.Lies("https://beispiel.de/a/", 2, "", true, _ => { }, lesen: lesen);
+        Gleich(knapp.Gelesen, 2, "Website: Grenze 2 hält an");
+        Pruefe(knapp.Offen > 0 && knapp.Anhalten is not null, "Website: bei der Grenze bleibt etwas offen");
+        var kaputt = await Website.Lies("https://beispiel.de/fehlt/", 5, "", true, _ => { }, lesen: lesen);
+        Pruefe(!kaputt.Ok && kaputt.Gelesen == 0 && kaputt.NichtLesbar.Count == 1, "Website: unlesbare Startseite");
+        Pruefe(Website.Grenze(null) == 10 && Website.Grenze("50") == 50 && Website.Grenze("51") == 50 && Website.Grenze("1") == 1, "Website: Grenze aus --max");
+        Pruefe(Website.Grenze("0") is null && Website.Grenze("-3") is null && Website.Grenze("x") is null, "Website: unsinnige Grenze");
+        Pruefe(Website.Adresse("https://beispiel.de/a/b#oben") is { } ohneAnker && ohneAnker.AbsoluteUri == "https://beispiel.de/a/b", "Website: Anker fällt weg");
+    }
+
+    static async Task NeuFaelle()
+    {
+        var ordner = Path.Combine(Path.GetTempPath(), "mehrliy-neu-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            const string adresse = "https://neu.beispiel.de/";
+            var inhalt = "";
+            var unruhig = false;
+            var kaputt = false;
+            Func<string, bool, Task<Seite>> lesen = (_, _) => kaputt ? throw new LeseFehler(Grund.Status, status: 500) : Task.FromResult(new Seite(new Uri(adresse), "Neu", inhalt, unruhig: unruhig));
+            Task<Neu.Ergebnis> Lies() => Neu.Lies(adresse, false, ordner: ordner, lesen: lesen);
+
+            inhalt = "Erster Absatz.\n\nZweiter Absatz.";
+            var erstes = await Lies();
+            Gleich(erstes.Inhalt, "Erster Absatz.\n\nZweiter Absatz.", "Was ist neu: beim ersten Mal der ganze Text");
+            var gleich = await Lies();
+            Gleich(gleich.Inhalt, "", "Was ist neu: ohne Änderung leer");
+
+            inhalt = "Zweiter Absatz.\n\nNeuer Absatz.";
+            var neu = await Lies();
+            Pruefe(neu.Inhalt.Contains("Neuer Absatz.") && neu.Inhalt.Contains("Erster Absatz.") && !neu.Inhalt.Contains("Zweiter Absatz."), "Was ist neu: nur hinzu und entfernt: " + neu.Inhalt);
+
+            inhalt = "Neuer Absatz.\n\nZweiter Absatz.";
+            Gleich((await Lies()).Inhalt, "", "Was ist neu: umgestellt ist keine Änderung");
+
+            Func<Task> fehlt = () => Lies();
+            kaputt = true;
+            Pruefe(await Pruefer.Fehlschlag(fehlt) is not null, "Was ist neu: Lesefehler wirft");
+            kaputt = false;
+            inhalt = "Neuer Absatz.\n\nZweiter Absatz.";
+            Gleich((await Lies()).Inhalt, "", "Was ist neu: nach einem Fehler bleibt der Stand");
+
+            unruhig = true;
+            inhalt = "Ganz anderes.";
+            var wackelt = await Lies();
+            Gleich(wackelt.Hinweise.Count, 2, "Was ist neu: unfertige Seite wird verglichen und nicht gemerkt");
+            unruhig = false;
+            inhalt = "Neuer Absatz.\n\nZweiter Absatz.";
+            Gleich((await Lies()).Inhalt, "", "Was ist neu: unfertige Seite hat den Stand nicht verändert");
+
+            var alle = Directory.Exists(ordner) ? Directory.GetFiles(ordner) : Array.Empty<string>();
+            Pruefe(alle.Length == 1 && Path.GetFileName(alle[0]).Length == 69 && alle[0].EndsWith(".json", StringComparison.Ordinal), "Was ist neu: ein Stand mit Hash-Namen");
+            Pruefe(Neu.Datei(adresse, false, ordner) == Neu.Datei("https://NEU.beispiel.de", false, ordner) && Neu.Datei(adresse, false, ordner) != Neu.Datei(adresse, true, ordner), "Was ist neu: Name je Adresse und Verweise getrennt");
+            Gleich(string.Join("|", Neu.Absaetze("a\n\n\n\n b \n\nc")), "a|b|c", "Was ist neu: Absätze");
+
+            // Höchstens zwei Stände: der älteste fällt weg.
+            var zeit = DateTime.UtcNow;
+            var grenze = Path.Combine(ordner, "grenze");
+            Directory.CreateDirectory(grenze);
+            File.WriteAllText(Path.Combine(grenze, "eins.json"), "{}"); File.SetLastWriteTimeUtc(Path.Combine(grenze, "eins.json"), zeit.AddMinutes(-3));
+            File.WriteAllText(Path.Combine(grenze, "zwei.json"), "{}"); File.SetLastWriteTimeUtc(Path.Combine(grenze, "zwei.json"), zeit.AddMinutes(-2));
+            Neu.Sichern(new Neu.Stand(DateTimeOffset.UtcNow, ["x"]), Path.Combine(grenze, "drei.json"), grenze, dateien: 2);
+            Pruefe(!File.Exists(Path.Combine(grenze, "eins.json")) && File.Exists(Path.Combine(grenze, "zwei.json")) && File.Exists(Path.Combine(grenze, "drei.json")), "Was ist neu: Grenze an Ständen");
+        }
+        finally
+        {
+            try { Directory.Delete(ordner, true); } catch (IOException) { }
+        }
     }
 
     static bool Darf(string robots, string pfad) => new RobotsRegeln(robots, Browser.Name).Erlaubt(new Uri("https://example.com" + pfad));
@@ -249,7 +340,9 @@ static class Faelle
         Gleich((string?)(await Frage("initialize", """{"protocolVersion":"1999-01-01"}"""))["result"]!["protocolVersion"], "2025-11-25", "unbekannte Fassung");
         Gleich((await Frage("ping")).ToJsonString(), """{"jsonrpc":"2.0","id":1,"result":{}}""", "ping");
         var werkzeuge = (await Frage("tools/list"))["result"]!["tools"]!.AsArray();
-        Gleich(string.Join(',', werkzeuge.Select(w => (string?)w!["name"])), "seite_lesen,datei_laden", "Werkzeuge");
+        Gleich(string.Join(',', werkzeuge.Select(w => (string?)w!["name"])), "seite_lesen,datei_laden,website_lesen,foto", "Werkzeuge");
+        var neuAntwort = await Frage("tools/call", """{"name":"seite_lesen","arguments":{"adressen":["https://127.0.0.1"],"nur_neu":true}}""");
+        Gleich((bool?)neuAntwort["result"]?["isError"], true, "nur_neu nimmt Angaben an und lehnt 127.0.0.1 ab");
         Gleich((int?)(await Frage("resources/list"))["error"]?["code"], -32601, "unbekannte Funktion");
         Gleich((int?)(await Frage("tools/call", """{"name":"gibt_es_nicht"}"""))["error"]?["code"], -32602, "unbekanntes Werkzeug");
         foreach (var w in new[] { "{}", """{"adressen":[]}""", """{"adressen":["https://a.de","https://b.de","https://c.de","https://d.de","https://e.de"]}""", """{"adressen":"https://beispiel.de"}""", """{"adressen":[1,2]}""" })
@@ -368,6 +461,21 @@ static class Faelle
                     Console.WriteLine($"       {ziel} {r.Zeit:0.0} s");
                     Pruefe(r.F?.Grund == soll && r.Zeit < 10, $"Umleitung auf {ziel}: {r.F?.Message} {r.S?.Text}");
                 }
+            }),
+            ("Sichtbarkeit", async () =>
+            {
+                // Ein sichtbares Kind eines unsichtbaren Elternteils zeigt seinen Text, der Elternteil selbst nicht.
+                var r = await Lies("<title>Tee</title><div style=\"visibility:hidden\"><p style=\"visibility:visible\">Sichtbarer Kern</p>Versteckt</div><p>Rest des Tees.</p>");
+                Pruefe(r.S is { } s && s.Text.Contains("Sichtbarer Kern") && !s.Text.Contains("Versteckt") && s.Text.Contains("Rest des Tees"), $"Sichtbarkeit: {r.S?.Text} {r.F?.Message}");
+            }),
+            ("Foto", async () =>
+            {
+                var s = await Browser.BildschirmfotoHtml($"<title>Tee</title><h1>Kamillentee</h1><p>{fuell}</p>");
+                var b = s.Bild ?? Array.Empty<byte>();
+                Pruefe(b.Length > 1000 && b[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }), $"Foto ist ein PNG: {b.Length} Bytes");
+                Pruefe(BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(16)) == 1280 && BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(20)) is > 0 and <= 8000, "Foto: 1280 Punkte breit, höchstens 8000 hoch");
+                var hoch = await Browser.BildschirmfotoHtml("<title>Tee</title><div style=\"height:9000px\">Lang</div>");
+                Pruefe(hoch.Bild is { } hb && BinaryPrimitives.ReadInt32BigEndian(hb.AsSpan(20)) == 8000 && hoch.Hinweise.Count > 0, "Foto: über 8000 Punkte wird abgeschnitten und gemeldet");
             }),
             ("Abbruch", async () =>
             {

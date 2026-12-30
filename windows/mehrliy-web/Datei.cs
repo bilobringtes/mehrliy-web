@@ -20,7 +20,7 @@ enum Art { Pdf, Office, AltesOffice, Rtf, Bild, Text }
 static class Datei
 {
     /// <summary>Nur diese Gründe kommen an. Ein übernommener Leser könnte sonst über eine Meldung zur KI sprechen, außerhalb des Rahmens für fremden Text.</summary>
-    public enum Fehler { Keiner, Passwort, ZuGross, Unbekannt, Beschaedigt, Bildformat }
+    public enum Fehler { Keiner, Passwort, ZuGross, Unbekannt, Beschaedigt, Bildformat, AltesXls }
 
     public record Bild(int Seite, int Breite, int Hoehe);
     /// <summary>Was der Käfig meldet. Die Bildpunkte stehen dahinter, ein Byte je Punkt.</summary>
@@ -71,6 +71,7 @@ static class Datei
             Fehler.ZuGross => T("Die Datei ist entpackt zu groß.", "The file is too large when unpacked."),
             Fehler.Unbekannt => T("Dieses Dateiformat kann Mehrliy Web nicht lesen.", "Mehrliy Web cannot read this file format."),
             Fehler.Bildformat => T("GIF-, HEIC-, AVIF- und WebP-Bilder kann Mehrliy Web auf Windows nicht lesen.", "Mehrliy Web cannot read GIF, HEIC, AVIF and WebP images on Windows."),
+            Fehler.AltesXls => T("Diese Excel-Datei ist älter als Excel 97 und kann Mehrliy Web nicht lesen.", "This Excel file is older than Excel 97 and Mehrliy Web cannot read it."),
             _ => T("Die Datei ist beschädigt.", "The file is damaged."),
         });
         var seiten = roh.Seiten;
@@ -179,7 +180,7 @@ static class Datei
         {
             case Art.Pdf: return Pdf(daten, punkte);
             case Art.Office: { var (titel, text) = Office.Markdown(daten); return NurText(titel, text); }
-            case Art.AltesOffice: return NurText(null, Word97.Doc(daten));
+            case Art.AltesOffice: return AltesOffice(daten);
             case Art.Rtf: return NurText(null, Word97.Rtf(daten));
             case Art.Text: return NurText(null, Encoding.UTF8.GetString(daten).TrimStart('\ufeff'));
             case Art.Bild when IstFremdesBild(daten): return Nur(Fehler.Bildformat);
@@ -189,6 +190,9 @@ static class Datei
             default: return Nur(Fehler.Unbekannt);
         }
     }
+
+    /// <summary>Alte PowerPoint-Dateien erkennt Ppt am Strom „PowerPoint Document“, alte Excel-Dateien Xls am Strom „Workbook“. Alle anderen alten Dateien (Word) laufen wie bisher.</summary>
+    static Roh AltesOffice(byte[] daten) => NurText(null, Ppt.Markdown(daten) ?? Xls.Markdown(daten) ?? Word97.Doc(daten));
 
     /// <summary>Der Text einer Seite in der Reihenfolge der Datei. Viele PDFs speichern keine Leerzeichen, sondern rücken nur ein Stück weiter.</summary>
     static string Zeilen(IEnumerable<Letter> buchstaben)

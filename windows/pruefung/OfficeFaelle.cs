@@ -10,13 +10,13 @@ namespace MehrliyWeb;
 static class OfficeFaelle
 {
     static void Pruefe(bool gut, string was) => Pruefer.Pruefe(gut, was);
-    record Teil(string Name, byte[] Daten, int Art = 8, int Merkmale = 0);
-    static byte[] U(string s) => Encoding.UTF8.GetBytes(s);
-    static Teil Roh(string name, byte[] d) => new(name, d, 0);
-    static Teil Klein(string name, string text) => new(name, Packe(U(text)));
-    static byte[] Packe(byte[] d) { var m = new MemoryStream(); using (var p = new DeflateStream(m, CompressionLevel.Fastest, true)) p.Write(d); return m.ToArray(); }
+    internal record Teil(string Name, byte[] Daten, int Art = 8, int Merkmale = 0);
+    internal static byte[] U(string s) => Encoding.UTF8.GetBytes(s);
+    internal static Teil Roh(string name, byte[] d) => new(name, d, 0);
+    internal static Teil Klein(string name, string text) => new(name, Packe(U(text)));
+    internal static byte[] Packe(byte[] d) { var m = new MemoryStream(); using (var p = new DeflateStream(m, CompressionLevel.Fastest, true)) p.Write(d); return m.ToArray(); }
 
-    static byte[] MachZip(params Teil[] teile)
+    internal static byte[] MachZip(params Teil[] teile)
     {
         MemoryStream aus = new(), verzeichnis = new();
         void Z(MemoryStream m, params (int Wert, int Bytes)[] w) { var b = new byte[4]; foreach (var (wert, n) in w) { BinaryPrimitives.WriteInt32LittleEndian(b, wert); m.Write(b, 0, n); } }
@@ -205,6 +205,7 @@ static class OfficeFaelle
             }
             Pruefe(uhr.ElapsedMilliseconds < 20_000, $"{name}: 1500 kaputte Dateien dauern {uhr.ElapsedMilliseconds} ms");
         }
+        AltesOfficeFaelle.Alle();
         return Ende("Word, Excel, PowerPoint und kaputte Dateien");
     }
 }

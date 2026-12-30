@@ -96,10 +96,11 @@ sealed class Knoten(string name)
 /// <summary>Word, Excel und PowerPoint zu Markdown. Dieselben Regeln wie auf dem Mac (Office.swift). Läuft nur im Käfig.</summary>
 static class Office
 {
-    const int hoechstensTiefe = 200, hoechstensSpalten = 200, hoechstensZeilen = 5_000;
+    const int hoechstensTiefe = 200;
+    internal const int hoechstensSpalten = 200, hoechstensZeilen = 5_000;
 
     /// <summary>Sammelt Blöcke. Enge Folgen (Listen, Zeilen einer Folie) trennt nur ein Zeilenumbruch.</summary>
-    sealed class Sammler
+    internal sealed class Sammler
     {
         readonly StringBuilder aus = new();
         bool vorherEng;
@@ -120,9 +121,24 @@ static class Office
         var zip = new Zip(daten);
         var titel = Teil(zip, "docProps/core.xml") is { } kern ? Suche(kern, "title")?.Inhalt().Trim() : null;
         var namen = zip.Namen.ToHashSet();
-        var text = namen.Contains("word/document.xml") ? Docx(zip) : namen.Contains("xl/workbook.xml") ? Xlsx(zip) : namen.Contains("ppt/presentation.xml") ? Pptx(zip) : throw new OfficeFehler(Datei.Fehler.Unbekannt);
-        while (text.Contains("\n\n\n")) text = text.Replace("\n\n\n", "\n\n");
-        return (titel == "" ? null : titel, text.Trim());
+        string text;
+        if (namen.Contains("word/document.xml")) text = Docx(zip);
+        else if (namen.Contains("xl/workbook.xml")) text = Xlsx(zip);
+        else if (namen.Contains("ppt/presentation.xml")) text = Pptx(zip);
+        else if (OdfArt(zip) is { } art)
+        {
+            if (Teil(zip, "meta.xml") is { } meta && Suche(meta, "title")?.Inhalt().Trim() is { Length: > 0 } t) titel = t;
+            text = Odf(zip, art);
+        }
+        else throw new OfficeFehler(Datei.Fehler.Unbekannt);
+        return (titel == "" ? null : titel, Tidy(text));
+    }
+
+    /// <summary>Leerzeilen auf eine reduzieren, außen trimmen.</summary>
+    internal static string Tidy(string s)
+    {
+        while (s.Contains("\n\n\n", StringComparison.Ordinal)) s = s.Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
+        return s.Trim();
     }
 
     // Hilfen
@@ -192,7 +208,7 @@ static class Office
         catch (XmlException) { throw Kaputt(); }
     }
 
-    static string Tabelle(List<List<string>> zeilen)
+    internal static string Tabelle(List<List<string>> zeilen)
     {
         var spalten = zeilen.Select(z => z.Count).DefaultIfEmpty().Max();
         if (spalten == 0) return "";
@@ -302,18 +318,32 @@ static class Office
         var beziehungen = Beziehungen(zip, "xl/_rels/workbook.xml.rels");
         var texte = (Teil(zip, "xl/sharedStrings.xml")?.Alle("si") ?? []).Select(ZellText).ToList();
         var datum = Teil(zip, "xl/styles.xml") is { } st ? DatumsFormate(st) : [];
-        var md = new Sammler();
+        var blaetter = new List<Arbeitsblatt>();
         foreach (var blatt in mappe.Kind("sheets")?.Alle("sheet") ?? [])
         {
             if (blatt.Beziehung is not { } id || !beziehungen.TryGetValue(id, out var b)) throw Kaputt();
             var (gitter, gekuerzt) = Gitter(Pflicht(zip, Pfad(b.Ziel, "xl/")), texte, datum, ab1904);
-            md.Dazu("## " + blatt.Wert("name") + (blatt.Wert("state") is "hidden" or "veryHidden" ? T(" (ausgeblendet)", " (hidden)") : ""));
-            if (gitter.Count > 0)
+            blaetter.Add(new Arbeitsblatt(blatt.Wert("name") ?? "", blatt.Wert("state") is "hidden" or "veryHidden", gitter, gekuerzt));
+        }
+        return BlaetterMd(blaetter);
+    }
+
+    /// <summary>Ein Blatt einer Arbeitsmappe: Name, ausgeblendet, Zellen (Zeile und Spalte ab 0), ob etwas gekürzt wurde. Für xlsx, xls und ods gleich.</summary>
+    internal sealed record Arbeitsblatt(string Name, bool Verborgen, SortedDictionary<int, Dictionary<int, string>> Gitter, bool Gekuerzt);
+
+    /// <summary>Blätter als Markdown.</summary>
+    internal static string BlaetterMd(IEnumerable<Arbeitsblatt> blaetter)
+    {
+        var md = new Sammler();
+        foreach (var b in blaetter)
+        {
+            md.Dazu("## " + b.Name + (b.Verborgen ? T(" (ausgeblendet)", " (hidden)") : ""));
+            if (b.Gitter.Count > 0)
             {
-                var spalten = gitter.Values.Max(z => z.Keys.Max()) + 1;
-                md.Dazu(Tabelle([.. gitter.Values.Select(z => Enumerable.Range(0, spalten).Select(s => z.GetValueOrDefault(s, "")).ToList())]));
+                var spalten = b.Gitter.Values.Max(z => z.Keys.Max()) + 1;
+                md.Dazu(Tabelle([.. b.Gitter.Values.Select(z => Enumerable.Range(0, spalten).Select(s => z.GetValueOrDefault(s, "")).ToList())]));
             }
-            if (gekuerzt) md.Dazu(T("(gekürzt)", "(shortened)"));
+            if (b.Gekuerzt) md.Dazu(T("(gekürzt)", "(shortened)"));
         }
         return md.ToString();
     }
@@ -331,7 +361,7 @@ static class Office
     }
 
     /// <summary>Datum oder Uhrzeit: y, h, oder d zusammen mit m. Texte in "" und [] zählen nicht.</summary>
-    static bool IstDatum(string code)
+    internal static bool IstDatum(string code)
     {
         var s = new StringBuilder(); var bis = '\0'; var weiter = false;
         foreach (var c in code.ToLowerInvariant())
@@ -461,4 +491,235 @@ static class Office
         "pPr" or "endParaRPr" or "rPr" or "#text" => "",
         _ => string.Concat(n.Kinder.Select(FolienText)),
     };
+
+    // OpenDocument (odt, ods, odp). Dieselben Regeln wie auf dem Mac (Office.swift).
+
+    /// <summary>„text“, „spreadsheet“ oder „presentation“ aus der Datei mimetype. Null, wenn es kein OpenDocument ist.</summary>
+    static string? OdfArt(Zip zip)
+    {
+        if (zip.Eintrag("mimetype") is not { } m) return null;
+        const string vorn = "application/vnd.oasis.opendocument.";
+        var typ = Encoding.UTF8.GetString(m).Trim();
+        if (!typ.StartsWith(vorn, StringComparison.Ordinal)) return null;
+        if (zip.Eintrag("META-INF/manifest.xml") is { } man && Encoding.UTF8.GetString(man).Contains("encryption-data", StringComparison.Ordinal)) throw new OfficeFehler(Datei.Fehler.Passwort);
+        return typ[vorn.Length..];
+    }
+
+    static string Odf(Zip zip, string art)
+    {
+        var koerper = Pflicht(zip, "content.xml").Kind("body") ?? throw Kaputt();
+        var notizen = new List<(string Art, string Text)>();
+        switch (art)
+        {
+            case "text":
+            {
+                var md = new Sammler();
+                OdfBloecke(koerper.Kind("text") ?? throw Kaputt(), md, notizen);
+                foreach (var (art2, kopf) in new[] { ("footnote", T("Fußnoten", "Footnotes")), ("endnote", T("Endnoten", "Endnotes")) })
+                {
+                    var eintraege = notizen.Where(n => n.Art == art2).Select(n => n.Text).ToList();
+                    if (eintraege.Count == 0) continue;
+                    md.Dazu("## " + kopf);
+                    md.Dazu(string.Join('\n', eintraege.Select((t, i) => $"{i + 1}. {t}")));
+                }
+                return md.ToString();
+            }
+            case "spreadsheet":
+                return BlaetterMd(OdfBlaetter(koerper.Kind("spreadsheet") ?? throw Kaputt()));
+            case "presentation":
+            {
+                var md = new Sammler();
+                var n = 0;
+                foreach (var seite in (koerper.Kind("presentation") ?? throw Kaputt()).Alle("page"))
+                {
+                    var sec = new Sammler();
+                    sec.Dazu(T("## Folie ", "## Slide ") + ++n);
+                    OdfBloecke(seite, sec, notizen);
+                    if (seite.Kind("notes") is { } nt)
+                    {
+                        var nmd = new Sammler();
+                        OdfBloecke(nt, nmd, new List<(string Art, string Text)>());
+                        var t = string.Join(' ', nmd.ToString().Split('\n').Where(z => z != ""));
+                        if (t != "") sec.Dazu(T("Notizen: ", "Notes: ") + t);
+                    }
+                    md.Dazu(sec.ToString());
+                }
+                return md.ToString();
+            }
+            default:
+                throw new OfficeFehler(Datei.Fehler.Unbekannt);
+        }
+    }
+
+    /// <summary>Absätze, Überschriften, Listen und Tabellen in der Reihenfolge der Datei. Rahmen und Textfelder werden durchlaufen; Kopf- und Fußzeilen nicht.</summary>
+    static void OdfBloecke(Knoten n, Sammler md, List<(string Art, string Text)> notizen)
+    {
+        foreach (var c in n.Kinder)
+        {
+            if (c.Name == "frame" && c.Wert("class") is "page-number" or "date-time" or "footer" or "header") continue;
+            switch (c.Name)
+            {
+                case "h":
+                {
+                    var t = OdfInline(c, notizen).Trim();
+                    var stufe = Math.Clamp(Zahl(c.Wert("outline-level")) ?? 1, 1, 6);
+                    if (t != "") md.Dazu(new string('#', stufe) + " " + t);
+                    break;
+                }
+                case "p":
+                {
+                    var t = OdfInline(c, notizen).Trim();
+                    if (t != "") md.Dazu(t);
+                    break;
+                }
+                case "list":
+                {
+                    var zeilen = new List<string>();
+                    OdfListenZeilen(c, 0, zeilen, notizen);
+                    if (zeilen.Count > 0) md.Dazu(string.Join('\n', zeilen));
+                    break;
+                }
+                case "table":
+                    md.Dazu(Tabelle(OdfZeilen(c, notizen)));
+                    break;
+                case "section" or "table-of-content" or "index-body" or "index-title" or "frame" or "text-box" or "g" or "custom-shape":
+                    OdfBloecke(c, md, notizen);
+                    break;
+            }
+        }
+    }
+
+    static void OdfListenZeilen(Knoten l, int tiefe, List<string> zeilen, List<(string Art, string Text)> notizen)
+    {
+        var pad = new string(' ', 2 * Math.Min(tiefe, 20));
+        foreach (var eintrag in l.Alle("list-item"))
+        {
+            var teile = new List<string>();
+            foreach (var k in eintrag.Kinder)
+            {
+                if (k.Name is "list" or "#text") continue;
+                var t = OdfInline(k, notizen).Trim();
+                if (t != "") teile.Add(t);
+            }
+            if (teile.Count > 0) zeilen.Add(pad + "- " + string.Join(' ', teile));
+            foreach (var k in eintrag.Alle("list")) OdfListenZeilen(k, tiefe + 1, zeilen, notizen);
+        }
+    }
+
+    /// <summary>Zeilen, auch in Kopf- und Gruppenzeilen (Zeilenknoten, die gewöhnlich nicht verschachtelt sind).</summary>
+    static List<Knoten> OdfZeilenKnoten(Knoten n)
+    {
+        var aus = new List<Knoten>();
+        foreach (var c in n.Kinder)
+            if (c.Name == "table-row") aus.Add(c);
+            else if (c.Name is "table-header-rows" or "table-row-group" or "table-rows") aus.AddRange(OdfZeilenKnoten(c));
+        return aus;
+    }
+
+    /// <summary>Zeilen einer Tabelle im Text. Wiederholte Zeilen und Spalten werden begrenzt.</summary>
+    static List<List<string>> OdfZeilen(Knoten t, List<(string Art, string Text)> notizen)
+    {
+        var zeilen = new List<List<string>>();
+        foreach (var zeile in OdfZeilenKnoten(t))
+        {
+            var wdh = Math.Clamp(Zahl(zeile.Wert("number-rows-repeated")) ?? 1, 1, hoechstensZeilen);
+            var zellen = new List<string>();
+            foreach (var zelle in zeile.Kinder)
+            {
+                if (zelle.Name is not ("table-cell" or "covered-table-cell")) continue;
+                var spalten = Math.Clamp(Zahl(zelle.Wert("number-columns-repeated")) ?? 1, 1, hoechstensSpalten);
+                var text = OdfInline(zelle, notizen).Trim();
+                for (var k = 0; k < spalten && zellen.Count < hoechstensSpalten; k++) zellen.Add(text);
+            }
+            for (var k = 0; k < Math.Min(wdh, Math.Max(0, hoechstensZeilen - zeilen.Count)); k++) zeilen.Add(new List<string>(zellen));
+        }
+        return zeilen;
+    }
+
+    /// <summary>Tabellenblätter eines ods: Zellen mit Zeile und Spalte, ausgeblendete Blätter markiert, Grenzen mit „gekürzt“.</summary>
+    static List<Arbeitsblatt> OdfBlaetter(Knoten sp)
+    {
+        var blaetter = new List<Arbeitsblatt>();
+        foreach (var t in sp.Alle("table"))
+        {
+            var gitter = new Dictionary<int, Dictionary<int, string>>();
+            var gekuerzt = false;
+            long r = 0;
+            var notizen = new List<(string Art, string Text)>();
+            foreach (var zeile in OdfZeilenKnoten(t))
+            {
+                var wdh = Math.Clamp(Zahl(zeile.Wert("number-rows-repeated")) ?? 1, 1, 1_048_576);
+                var zellen = new Dictionary<int, string>();
+                var c = 0;
+                foreach (var zelle in zeile.Kinder)
+                {
+                    if (zelle.Name is not ("table-cell" or "covered-table-cell")) continue;
+                    var spalten = Math.Clamp(Zahl(zelle.Wert("number-columns-repeated")) ?? 1, 1, 16_384);
+                    var text = OdfZelle(zelle, notizen);
+                    if (text != "")
+                        for (var k = 0; k < spalten; k++)
+                        {
+                            if (c + k >= hoechstensSpalten) { gekuerzt = true; break; }
+                            zellen[c + k] = text;
+                        }
+                    c += spalten;
+                }
+                if (zellen.Count == 0) { r += wdh; continue; }
+                for (var k = 0; k < wdh; k++)
+                {
+                    if (r >= hoechstensZeilen) { gekuerzt = true; break; }
+                    gitter[(int)r] = zellen;
+                    r++;
+                }
+            }
+            blaetter.Add(new Arbeitsblatt(t.Wert("name") ?? "", t.Wert("display") == "false", new SortedDictionary<int, Dictionary<int, string>>(gitter), gekuerzt));
+        }
+        return blaetter;
+    }
+
+    /// <summary>Angezeigter Text einer Zelle; ohne Text der Zahlenwert aus der Datei.</summary>
+    static string OdfZelle(Knoten zelle, List<(string Art, string Text)> notizen)
+    {
+        var t = OdfInline(zelle, notizen).Trim();
+        if (t != "") return t;
+        return zelle.Wert("value") ?? zelle.Wert("date-value") ?? zelle.Wert("time-value") ?? zelle.Wert("boolean-value") ?? "";
+    }
+
+    /// <summary>Text eines Absatzes oder Laufs. Leerzeichen-Elemente werden zu Leerzeichen, Fußnoten wandern in die Liste der Anmerkungen.</summary>
+    static string OdfInline(Knoten n, List<(string Art, string Text)> notizen)
+    {
+        var s = new StringBuilder();
+        foreach (var c in n.Kinder)
+            switch (c.Name)
+            {
+                case "#text":
+                    s.Append(c.Text);
+                    break;
+                case "s":
+                    s.Append(' ', Math.Clamp(Zahl(c.Wert("c")) ?? 1, 0, 1000));
+                    break;
+                case "tab" or "line-break":
+                    s.Append(' ');
+                    break;
+                case "note":
+                {
+                    var art = c.Wert("note-class") == "endnote" ? "endnote" : "footnote";
+                    if (c.Kind("note-body") is { } body)
+                    {
+                        var t = OdfInline(body, notizen).Trim();
+                        if (t != "") notizen.Add((art, t));
+                    }
+                    break;
+                }
+                case "annotation" or "annotation-end" or "changed-region" or "tracked-changes" or "sequence-decls" or "variable-decls" or "user-field-decls":
+                    break;
+                case "p" or "h":
+                    s.Append(' ').Append(OdfInline(c, notizen)).Append(' ');
+                    break;
+                default:
+                    s.Append(OdfInline(c, notizen));
+                    break;
+            }
+        return s.ToString();
+    }
 }

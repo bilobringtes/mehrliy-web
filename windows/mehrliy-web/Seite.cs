@@ -6,6 +6,8 @@ enum Grund { KeineAdresse, EigenesNetz, Ungesichert, Geheimnis, KeinName, Status
 sealed class LeseFehler(Grund grund, string satz = "", int status = 0) : Exception
 {
     public Grund Grund => grund;
+    /// <summary>Der HTTP-Status, falls der Fehler einer ist (sonst 0). Für „ganze Website lesen“.</summary>
+    public int Status => status;
 
     public override string Message => grund switch
     {
@@ -34,17 +36,24 @@ sealed class LeseFehler(Grund grund, string satz = "", int status = 0) : Excepti
 sealed class Seite
 {
     public const int Hoechstens = 200_000;
+    /// <summary>Ein Foto wird höchstens so hoch, länger geht es abgeschnitten.</summary>
+    public const int HoechstesFoto = 8000;
 
     public Uri Adresse;
+    /// <summary>Das PNG-Foto der ganzen Seite, nur bei `foto`.</summary>
+    public byte[]? Bild;
     public readonly string Titel, Text;
     public readonly bool Gekuerzt;
     /// <summary>Die Seite änderte sich beim Lesen noch, oder sie zeigt trotz Skripten kaum Text: Es kann etwas fehlen.</summary>
     public readonly bool Unruhig;
     public readonly List<string> Hinweise;
+    /// <summary>Verweise der Seite (http und https), höchstens 2000. Nur für „ganze Website lesen“.</summary>
+    public readonly List<string> Verweise;
     public readonly DateTimeOffset Gelesen = DateTimeOffset.UtcNow;
 
-    public Seite(Uri adresse, string titel, string text, bool unruhig = false, IEnumerable<string>? hinweise = null)
+    public Seite(Uri adresse, string titel, string text, bool unruhig = false, IEnumerable<string>? hinweise = null, IEnumerable<string>? verweise = null)
     {
+        Verweise = [.. (verweise ?? []).Take(2000)];
         Adresse = adresse;
         Titel = Zeile(titel);
         text = Schutz.OhneUnsichtbares(text);

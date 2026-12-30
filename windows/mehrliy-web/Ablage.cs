@@ -42,7 +42,7 @@ static class Ablage
             Art.Text => (new[] { "txt", "md", "csv", "tsv", "json" }, "txt"),
             Art.Bild => (new[] { "png", "jpg", "jpeg", "gif", "tif", "tiff", "webp", "heic", "avif" }, "png"),
             // Dieselben Anfänge haben auch Archive und Installationspakete.
-            Art.Office => (new[] { "docx", "xlsx", "pptx" }, null),
+            Art.Office => (new[] { "docx", "xlsx", "pptx", "odt", "ods", "odp" }, null),
             Art.AltesOffice => (new[] { "doc", "xls", "ppt" }, (string?)null),
             _ => (Array.Empty<string>(), null),
         };

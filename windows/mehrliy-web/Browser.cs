@@ -42,7 +42,22 @@ static class Browser
     /// <summary>Für Tests: derselbe Weg mit fertigem HTML, ohne Netz.</summary>
     public static Task<Seite> LiesHtml(string html, bool mitLinks = false, bool mitRegeln = false, CancellationToken ende = default) => Oeffne(new Uri("https://example.com/seite"), mitLinks, html, mitRegeln, ende);
 
-    static async Task<Seite> Oeffne(Uri adresse, bool mitLinks, string? html, bool mitRegeln, CancellationToken ende)
+    /// <summary>Das Foto einer Webseite: derselbe Weg wie beim Lesen, nur dass Bilder geladen werden. Ist es keine Webseite, wirft es.</summary>
+    public static async Task<Seite> Bildschirmfoto(string text, CancellationToken ende = default)
+    {
+        var adresse = await Adressen.Geprueft(text);
+        if (!await Robots.Erlaubt(adresse, ende)) throw new LeseFehler(Grund.Verboten);
+        var seite = await Oeffne(adresse, false, null, true, ende, mitBild: true);
+        var gezeigt = Schutz.OhneFremdes(seite.Adresse, adresse);
+        if (gezeigt != seite.Adresse) seite.Hinweise.Add(T("Die Adresse ist gekürzt: Zusätze aus einer Umleitung können geheime Zugangsschlüssel sein.", "The address is shortened: additions from a redirect can be secret access keys."));
+        seite.Adresse = gezeigt;
+        return seite;
+    }
+
+    /// <summary>Für Tests: das Foto von fertigem HTML, ohne Netz.</summary>
+    public static Task<Seite> BildschirmfotoHtml(string html, CancellationToken ende = default) => Oeffne(new Uri("https://example.com/seite"), false, html, false, ende, mitBild: true);
+
+    static async Task<Seite> Oeffne(Uri adresse, bool mitLinks, string? html, bool mitRegeln, CancellationToken ende, bool mitBild = false)
     {
         var fertig = new TaskCompletionSource<(Seite?, Uri?)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var zu = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -50,7 +65,7 @@ static class Browser
         var faden = new Thread(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            _ = new Leser(adresse, mitLinks, html, mitRegeln, ende).Laufe(fertig).ContinueWith(t =>
+            _ = new Leser(adresse, mitLinks, html, mitRegeln, ende, mitBild).Laufe(fertig).ContinueWith(t =>
             {
                 // Scheitert schon der Anfang (kein Platz, kein Zwischenordner), wartete der Aufrufer sonst für immer.
                 if (t.Exception is { } x) fertig.TrySetException(x.InnerExceptions);
@@ -67,6 +82,7 @@ static class Browser
         // Alles darin hat eigene Fristen. Diese gilt, falls der Browser selbst hängt.
         try { ergebnis = await fertig.Task.WaitAsync(TimeSpan.FromSeconds(60)); } catch (TimeoutException) { throw new LeseFehler(Grund.Frist); }
         var (seite, datei) = ergebnis;
+        if (seite is null && mitBild) throw new LeseFehler(Grund.Datei, T("Von dieser Adresse gibt es kein Foto: Sie ist keine Webseite.", "There is no photo of this address: it is not a web page."));
         return seite ?? await Laden.Lies(datei!, ende);
     }
 
@@ -79,7 +95,7 @@ static class Browser
 }
 
 /// <summary>Ein Lesevorgang mit eigenem Browser. Alles läuft in einem einzigen Faden.</summary>
-sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, CancellationToken ende)
+sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, CancellationToken ende, bool mitBild)
 {
     /// <summary>So lange muss die Seite nach der letzten Änderung ruhig sein.</summary>
     const double ruhig = 300;
@@ -120,9 +136,9 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
                 "--host-resolver-rules=\"MAP mehrliy-proxy.invalid 127.0.0.1,MAP * ~NOTFOUND\"",
                 "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--dns-prefetch-disable",
                 "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-sync", "--mute-audio", "--no-first-run",
-                // Bilder liest niemand. Ihre Beschreibung steht trotzdem in der Seite.
-                "--blink-settings=imagesEnabled=false",
             ];
+            // Bilder liest niemand, nur das Foto zeigt sie. Ihre Beschreibung steht trotzdem in der Seite.
+            if (!mitBild) schalter = [.. schalter, "--blink-settings=imagesEnabled=false"];
             Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", null);
             // Absturzberichte bleiben im Zwischenordner. Sonst gingen sie an Microsoft und könnten Text der Seite enthalten.
             var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter)) { IsCustomCrashReportingEnabled = true }).WaitAsync(startFrist);
@@ -155,7 +171,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);
             var abgeschnitten = await Warte();
-            fertig.TrySetResult(datei is null ? (await Text(abgeschnitten), null) : (null, datei));
+            if (mitBild && datei is null) fertig.TrySetResult((await Abbild(), null));
+            else fertig.TrySetResult(datei is null ? (await Text(abgeschnitten), null) : (null, datei));
         }
         catch (TimeoutException) { fertig.TrySetException(new LeseFehler(Grund.Frist)); }
         catch (OperationCanceledException) { fertig.TrySetException(new LeseFehler(Grund.Abgebrochen)); }
@@ -349,8 +366,32 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         if (Uri.TryCreate("https://" + titel, UriKind.Absolute, out var t) && t == new Uri("https://" + kern.Source.Split("://")[^1])) titel = "";
         if (Browser.IstLeserSperre(titel, text)) throw new LeseFehler(Grund.KeineLeser);
         if (text == "") throw ablehnung ?? (wollteApp ? Laden.KeineWebseite() : new LeseFehler(Grund.Leer));
-        return new(new Uri(kern.Source), titel, text, abgeschnitten || istGeruest || still < ruhig);
+        return new(new Uri(kern.Source), titel, text, abgeschnitten || istGeruest || still < ruhig, verweise: await Verweise());
     }
+
+    /// <summary>Das Foto: die ganze Seite, 1280 Punkte breit und höchstens 8000 hoch, als PNG. Ein Bild ohne Text ist trotzdem ein Foto.</summary>
+    async Task<Seite> Abbild()
+    {
+        // Wie beim Text: erst ruhig werden lassen, höchstens vier Sekunden.
+        for (var uhr = Stopwatch.StartNew(); uhr.ElapsedMilliseconds < 4000 && (await Ruhe())[0] < ruhig;) await Task.Delay(100, ende);
+        var hoch = (await Werte("return Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);")).GetDouble();
+        var hoehe = Math.Clamp(Math.Ceiling(hoch), 1, Seite.HoechstesFoto);
+        var png = (await Rufe("Page.captureScreenshot", new { format = "png", captureBeyondViewport = true, clip = new { x = 0, y = 0, width = 1280, height = hoehe, scale = 1 } })).GetProperty("data").GetString() ?? "";
+        var hinweise = new List<string>();
+        if (hoch > Seite.HoechstesFoto) hinweise.Add(T("Das Foto ist abgeschnitten: Die Seite ist länger als 8000 Punkte.", "The photo is cut off: the page is longer than 8000 points."));
+        var seite = new Seite(new Uri(kern.Source), kern.DocumentTitle, "", hinweise: hinweise);
+        seite.Bild = Convert.FromBase64String(png);
+        return seite;
+    }
+
+    /// <summary>Alle Verweise der Seite. Der Text bleibt davon unberührt. Scheitert das, gibt es eben keine.</summary>
+    async Task<List<string>> Verweise()
+    {
+        try { return [.. (await Werte(verweisSkript)).Deserialize<string[]>() ?? []]; }
+        catch (Exception x) when (x is not (TimeoutException or OperationCanceledException)) { return []; }
+    }
+
+    const string verweisSkript = "return [...document.querySelectorAll('a[href]')].map(a => a.href).filter(h => /^https?:/.test(h)).slice(0, 2000);";
 
     async Task<double[]> Ruhe()
     {
