@@ -96,6 +96,9 @@ static class Dateiangriffe
             ("xl/_rels/workbook.xml.rels", Viel("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"x/worksheet\" Target=\"s.xml\"/></Relationships>", "", 0, "")),
             ("xl/sharedStrings.xml", Viel($"<sst {X}><si><t>", "Tee ", 5_000_000, "</t></si></sst>")),
             ("xl/s.xml", Viel($"<worksheet {X}><sheetData><row>", "<c t=\"s\"><v>0</v></c>", 1_000_000, "</row></sheetData></worksheet>"))));
+        yield return ("ODT: 5 Millionen Absätze", () => Zipp(("mimetype", Viel("application/vnd.oasis.opendocument.text", "", 0, "")), ("content.xml", Viel(AltesOfficeFaelle.ODF_KOPF + "<office:body><office:text>", "<text:p/>", 5_000_000, "</office:text></office:body></office:document-content>"))));
+        yield return ("ODS: 1 Million Zellen in einer Zeile", () => Zipp(("mimetype", Viel("application/vnd.oasis.opendocument.spreadsheet", "", 0, "")), ("content.xml", Viel(AltesOfficeFaelle.ODF_KOPF + "<office:body><office:spreadsheet><table:table table:name=\"a\"><table:table-row>", "<table:table-cell/>", 1_000_000, "</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"))));
+        yield return ("ODP: 1 Million Absätze auf einer Folie", () => Zipp(("mimetype", Viel("application/vnd.oasis.opendocument.presentation", "", 0, "")), ("content.xml", Viel(AltesOfficeFaelle.ODF_KOPF + "<office:body><office:presentation><draw:page draw:name=\"p\"><draw:frame><draw:text-box>", "<text:p/>", 1_000_000, "</draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>"))));
         yield return ("RTF: 40 Millionen Klammern", () => A("{\\rtf1" + Mal("{", 40_000_000)));
         yield return ("Text: 50 MB ohne Zeilenende", () => A(Mal("Tee ", 12_400_000)));
     }
@@ -194,6 +197,7 @@ static class Dateiangriffe
         byte[] Probe(string n) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "proben", n));
         (string, byte[])[] muster = [("pdf", Pdf(wurzel, baum, blatt, ("", A("BT /F1 24 Tf 20 100 Td [(Acht) -180 (Minuten)] TJ ET q 9 0 0 9 0 0 cm /X Do Q")), schrift, ("/Type/XObject/Subtype/Image/Width 300/Height 60/BitsPerComponent 8/ColorSpace/DeviceRGB/Filter/DCTDecode", Bild(ImageFormat.Jpeg)))),
             ("gesperrt.pdf", Probe("gesperrt.pdf")), ("doc", Probe("tee.doc")), ("rtf", Probe("tee.rtf")), ("docx", OfficeFaelle.Beispiel("docx")), ("xlsx", OfficeFaelle.Beispiel("xlsx")), ("pptx", OfficeFaelle.Beispiel("pptx")),
+            ("xls", AltesOfficeFaelle.Beispiel("xls")), ("ppt", AltesOfficeFaelle.Beispiel("ppt")), ("odt", AltesOfficeFaelle.Beispiel("odt")), ("ods", AltesOfficeFaelle.Beispiel("ods")), ("odp", AltesOfficeFaelle.Beispiel("odp")),
             ("png", Bild(ImageFormat.Png)), ("jpg", Bild(ImageFormat.Jpeg)), ("gif", Bild(ImageFormat.Gif)), ("tif", Bild(ImageFormat.Tiff))];
         try { using var g = Image.FromStream(new MemoryStream(Bild(ImageFormat.Gif))); Console.WriteLine($"  GIF außerhalb des Käfigs: {g.Width} × {g.Height}"); } catch (Exception e) { Console.WriteLine("  GIF außerhalb des Käfigs: " + e.Message); }
         uhr.Restart();

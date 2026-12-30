@@ -119,6 +119,8 @@ switch (args[0])
         byte[] Probe(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "proben", name));
         foreach (var name in new[] { "tee.doc", "tee.docx", "tee.rtf" }) await Zeige(name, Probe(name), "Grüner Tee zieht zwei Minuten, Kosten: 5 € – „fein“.");
         await Zeige("Word", OfficeFaelle.Beispiel("docx"), "Mein Titel ¦ # Haupttitel"); await Zeige("Excel", OfficeFaelle.Beispiel("xlsx"), "| 2025-01-01 | Fett und normal | WAHR |"); await Zeige("PowerPoint", OfficeFaelle.Beispiel("pptx"), "Notizen: Sprechernotiz eins");
+        await Zeige("Altes Excel", AltesOfficeFaelle.Beispiel("xls"), "| 2025-01-01 | 1.5 |"); await Zeige("Altes PowerPoint", AltesOfficeFaelle.Beispiel("ppt"), "Sprechernotiz");
+        await Zeige("OpenDocument Text", AltesOfficeFaelle.Beispiel("odt"), "# Titel"); await Zeige("OpenDocument Tabelle", AltesOfficeFaelle.Beispiel("ods"), "| 42 | Text |"); await Zeige("OpenDocument Präsentation", AltesOfficeFaelle.Beispiel("odp"), "Folientext");
         await Zeige("Text", Encoding.UTF8.GetBytes("Äpfel;Birnen"), "Äpfel;Birnen");
         await Zeige("PDF mit Passwort", Probe("gesperrt.pdf"), null, "Passwort");
         await Zeige("kaputtes PDF", "%PDF-1.7 kaputt"u8.ToArray(), null, "beschädigt"); await Zeige("kaputtes Office", "PK\u0003\u0004 kaputt"u8.ToArray(), null, "beschädigt");

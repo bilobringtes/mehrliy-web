@@ -187,7 +187,7 @@ static class AltesOfficeFaelle
 
     // OpenDocument
 
-    const string ODF_KOPF = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\">";
+    internal const string ODF_KOPF = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\">";
 
     static byte[] Odf(string art, string inhalt, bool verschluesselt = false)
     {
@@ -197,6 +197,21 @@ static class AltesOfficeFaelle
     }
 
     static string OdfText(byte[] d) => Office.Markdown(d).Text;
+
+    const string ODT_INHALT = "<office:body><office:text><text:h text:outline-level=\"1\">Titel</text:h><text:p>Absatz <text:span>mit</text:span><text:s text:c=\"2\"/>Text<text:note text:note-class=\"footnote\"><text:note-body><text:p>Fußnote eins</text:p></text:note-body></text:note></text:p><text:list><text:list-item><text:p>Punkt A</text:p></text:list-item></text:list><table:table table:name=\"T\"><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>b|c</text:p></table:table-cell></table:table-row></table:table></office:text></office:body>";
+    const string ODS_INHALT = "<office:body><office:spreadsheet><table:table table:name=\"Daten\"><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"42\"/><table:table-cell office:value-type=\"string\"><text:p>Text</text:p></table:table-cell></table:table-row></table:table><table:table table:name=\"Versteckt\" table:display=\"false\"><table:table-row><table:table-cell><text:p>geheim</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body>";
+    const string ODP_INHALT = "<office:body><office:presentation><draw:page draw:name=\"page1\"><draw:frame><draw:text-box><text:p>Folientext</text:p></draw:text-box></draw:frame><presentation:notes><draw:frame><draw:text-box><text:p>Notiz</text:p></draw:text-box></draw:frame></presentation:notes></draw:page></office:presentation></office:body>";
+
+    /// <summary>Gültiges Muster je Art, wie es im Dateiangriff und im Programm geprüft wird.</summary>
+    public static byte[] Beispiel(string art) => art switch
+    {
+        "xls" => Behaelter(("Workbook", ZweiBlaetter())),
+        "ppt" => Praesentation(true),
+        "odt" => Odf("text", ODT_INHALT),
+        "ods" => Odf("spreadsheet", ODS_INHALT),
+        "odp" => Odf("presentation", ODP_INHALT),
+        _ => throw new ArgumentException(art),
+    };
 
     public static void Alle()
     {
@@ -237,12 +252,12 @@ static class AltesOfficeFaelle
         }
 
         // OpenDocument
-        var odt = OdfText(Odf("text", "<office:body><office:text><text:h text:outline-level=\"1\">Titel</text:h><text:p>Absatz <text:span>mit</text:span><text:s text:c=\"2\"/>Text<text:note text:note-class=\"footnote\"><text:note-body><text:p>Fußnote eins</text:p></text:note-body></text:note></text:p><text:list><text:list-item><text:p>Punkt A</text:p></text:list-item></text:list><table:table table:name=\"T\"><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>b|c</text:p></table:table-cell></table:table-row></table:table></office:text></office:body>"));
+        var odt = OdfText(Odf("text", ODT_INHALT));
         Pruefe(odt.Contains("# Titel", StringComparison.Ordinal) && odt.Contains("Absatz mit  Text", StringComparison.Ordinal) && odt.Contains("- Punkt A", StringComparison.Ordinal)
             && odt.Contains("| a | b/c |", StringComparison.Ordinal) && odt.Contains("## " + T("Fußnoten", "Footnotes") + "\n\n1. Fußnote eins", StringComparison.Ordinal), $"OpenDocument Text «{odt.ReplaceLineEndings("⏎")}»");
-        var ods = OdfText(Odf("spreadsheet", "<office:body><office:spreadsheet><table:table table:name=\"Daten\"><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"42\"/><table:table-cell office:value-type=\"string\"><text:p>Text</text:p></table:table-cell></table:table-row></table:table><table:table table:name=\"Versteckt\" table:display=\"false\"><table:table-row><table:table-cell><text:p>geheim</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body>"));
+        var ods = OdfText(Odf("spreadsheet", ODS_INHALT));
         Pruefe(ods == "## Daten\n\n| 42 | Text |\n| --- | --- |\n\n## Versteckt" + T(" (ausgeblendet)", " (hidden)") + "\n\n| geheim |\n| --- |", $"OpenDocument Tabelle «{ods.ReplaceLineEndings("⏎")}»");
-        var odp = OdfText(Odf("presentation", "<office:body><office:presentation><draw:page draw:name=\"page1\"><draw:frame><draw:text-box><text:p>Folientext</text:p></draw:text-box></draw:frame><presentation:notes><draw:frame><draw:text-box><text:p>Notiz</text:p></draw:text-box></draw:frame></presentation:notes></draw:page></office:presentation></office:body>"));
+        var odp = OdfText(Odf("presentation", ODP_INHALT));
         Pruefe(odp == "## " + T("Folie ", "Slide ") + "1\n\nFolientext\n\n" + T("Notizen: ", "Notes: ") + "Notiz", $"OpenDocument Präsentation «{odp.ReplaceLineEndings("⏎")}»");
         Gleich(FehlerVon(() => Office.Markdown(Odf("text", "<office:body/>", verschluesselt: true))), Datei.Fehler.Passwort, "OpenDocument mit Passwort");
         Gleich(FehlerVon(() => Office.Markdown(Odf("chart", "<office:body/>"))), Datei.Fehler.Unbekannt, "OpenDocument unbekannter Art");
