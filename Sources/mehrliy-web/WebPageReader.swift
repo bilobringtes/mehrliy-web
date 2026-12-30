@@ -25,10 +25,15 @@ nonisolated struct WebPage: Equatable {
     let isUnsettled: Bool
     /// Was der Leser über den Text wissen muss.
     var notes: [String]
+    /// Verweise der Seite (http und https), höchstens 2000. Nur für „ganze Website lesen“.
+    let links: [String]
+    /// Das Foto der ganzen Seite als PNG, nur bei `photo`.
+    var picture: Data?
     let readAt = Date()
 
-    init(url: URL, title: String, text: String, isUnsettled: Bool = false, notes: [String] = []) {
+    init(url: URL, title: String, text: String, isUnsettled: Bool = false, notes: [String] = [], links: [String] = []) {
         self.url = url
+        self.links = links
         // Eine Zeile, damit weder Titel noch Hinweis eigene Kopfzeilen vortäuschen.
         func line(_ text: String) -> String { String(Schutz.ohneUnsichtbares(text).split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(500)) }
         self.title = line(title)
@@ -412,7 +417,7 @@ nonisolated final class FileLoader: NSObject, URLSessionTaskDelegate {
 @MainActor
 final class WebPageReader: NSObject, WKNavigationDelegate {
     nonisolated static let maxCharacters = 200_000
-    /// So lange muss die Seite nach der letzten Änderung ruhig sein. Mit der Messlatte eingestellt.
+    /// So lange muss die Seite nach der letzten Änderung ruhig sein. Mit einer internen Messung eingestellt.
     // shortcut: Ohne Fenster bremst WebKit wiederkehrende Zeitgeber nach einer Sekunde auf einen Takt je Sekunde. Eine Seite, die ihren Text so
     // häppchenweise einblendet, wird zu früh gelesen; erweitern, wenn eine echte Seite auffällt.
     static let quietMilliseconds = 300.0
@@ -434,6 +439,20 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
         try await run(timeout: 20, withLinks: withLinks, obeysRobots: obeysRobots) { $0.loadHTMLString(html, baseURL: URL(string: "https://example.com/seite")) }
     }
 
+    /// Ein Bildschirmfoto der ganzen Seite. Derselbe Weg wie `read`, nur dass Bilder geladen werden.
+    static func photo(_ address: String, timeout: Double = 20) async throws -> WebPage {
+        let url = try await WebAddress.checked(address)
+        return try await run(timeout: timeout, withLinks: false, obeysRobots: true, photo: true) { $0.load(URLRequest(url: url)) }
+    }
+
+    /// Für Tests: derselbe Weg mit fertigem HTML, ohne Netz.
+    static func photo(html: String) async throws -> WebPage {
+        try await run(timeout: 20, withLinks: false, photo: true) { $0.loadHTMLString(html, baseURL: URL(string: "https://example.com/seite")) }
+    }
+
+    /// Höher wird ein Foto nicht, länger geht es abgeschnitten.
+    static let maxPictureHeight = 8000
+
     private let webView: WKWebView
     private var waiting: CheckedContinuation<Void, Error>?
     private var outcome: Result<Void, Error>?
@@ -441,6 +460,7 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
     private var isCutOff = false
     private var isRead = false
     private var isTooBig = false
+    private var wantsPhoto = false
     private var obeysRobots = false
     /// Warum eine weitere Adresse gesperrt blieb, zu der die Seite nach dem Laden wollte.
     private var refusal: WebPageError?
@@ -471,8 +491,8 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
         for feature in features where feature.value(forKey: "key") as? String == "LinkPreconnect" { preferences.perform(set, with: nil, with: feature) }
     }
 
-    private static func run(timeout: Double, withLinks: Bool, obeysRobots: Bool = false, load: (WKWebView) -> Void) async throws -> WebPage {
-        let reader = WebPageReader(rules: try await contentRules(), proxy: try await PublicProxy.configuration())
+    private static func run(timeout: Double, withLinks: Bool, obeysRobots: Bool = false, photo: Bool = false, load: (WKWebView) -> Void) async throws -> WebPage {
+        let reader = WebPageReader(rules: try await contentRules(images: photo), proxy: try await PublicProxy.configuration())
         reader.obeysRobots = obeysRobots
         defer {
             reader.webView.navigationDelegate = nil
@@ -510,11 +530,47 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
             }
         }
         do {
-            let page = try await reader.page(withLinks: withLinks)
+            reader.wantsPhoto = photo
+            var page = try await reader.page(withLinks: withLinks)
+            if photo {
+                let (data, cut) = try await reader.picture()
+                page.picture = data
+                if cut { page.notes.append("Das Foto ist abgeschnitten: Die Seite ist länger als \(maxPictureHeight) Punkte.") }
+            }
             reader.isRead = true
             return page
         } catch { throw reader.isTooBig ? tooBig : error }
     }
+
+    /// Das Foto: 1280 Punkte breit, höchstens `maxPictureHeight` hoch, als PNG. Der Browser malt auch ohne Fenster.
+    private func picture() async throws -> (Data, Bool) {
+        // Klein messen: Im großen Startfenster bekäme ein kurzes Dokument sonst zu viel leeren Rand.
+        webView.frame = CGRect(x: 0, y: 0, width: 1280, height: 600)
+        let height = (try await run(Self.heightScript) as? Double) ?? 0
+        let h = min(max(height.rounded(.up), 1), Double(Self.maxPictureHeight))
+        webView.frame = CGRect(x: 0, y: 0, width: 1280, height: h)
+        try await _Concurrency.Task.sleep(nanoseconds: 300_000_000)
+        let image: NSImage = try await withCheckedThrowingContinuation { continuation in
+            webView.takeSnapshot(with: nil) { image, error in
+                if let image { continuation.resume(returning: image) } else { continuation.resume(throwing: error ?? WebPageError.failed("Das Foto ließ sich nicht machen.")) }
+            }
+        }
+        // Genau 1280 Pixel breit, unabhängig vom Bildschirm.
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: Int(h), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { throw WebPageError.failed("Das Foto ließ sich nicht machen.") }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(x: 0, y: 0, width: 1280, height: h))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let png = rep.representation(using: .png, properties: [:]) else { throw WebPageError.failed("Das Foto ließ sich nicht machen.") }
+        return (png, height > Double(Self.maxPictureHeight))
+    }
+
+    private static let heightScript = #"""
+    return Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
+    """#
 
     /// So viel Arbeitsspeicher darf eine Seite belegen, sonst könnte sie den ganzen Mac ausbremsen.
     // shortcut: Geprüft wird alle 50 ms, eine sehr schnelle Seite kommt kurz darüber. macOS bietet für fremde Prozesse keine feste Grenze. In der App-Sandbox
@@ -553,14 +609,15 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
 
     // MARK: Regeln
 
-    private static var cachedRules: WKContentRuleList?
+    private static var cachedRules: [Bool: WKContentRuleList] = [:]
 
-    /// Ohne diese Regeln wird nichts geladen.
-    private static func contentRules() async throws -> WKContentRuleList {
-        if let cachedRules { return cachedRules }
+    /// Ohne diese Regeln wird nichts geladen. Bilder sind nur für das Foto frei; alles andere bleibt gleich.
+    private static func contentRules(images: Bool) async throws -> WKContentRuleList {
+        if let list = cachedRules[images] { return list }
         var rules: [[String: Any]] = (WebAddress.localPatterns + WebAddress.trackerPatterns).map { ["trigger": ["url-filter": $0], "action": ["type": "block"]] }
         // WebSocket folgt einer Umleitung ungeprüft, auch ins eigene Netz. Der Umleitung selbst begegnen die Muster nie, deshalb ist es ganz gesperrt.
-        rules.append(["trigger": ["url-filter": ".*", "resource-type": ["image", "media", "font", "websocket"]], "action": ["type": "block"]])
+        let gesperrt = images ? ["media", "font", "websocket"] : ["image", "media", "font", "websocket"]
+        rules.append(["trigger": ["url-filter": ".*", "resource-type": gesperrt], "action": ["type": "block"]])
         let json = String(decoding: try JSONSerialization.data(withJSONObject: rules), as: UTF8.self)
         // Ein eigener Ordner, der gleich wieder verschwindet: Mehrere Programme zugleich stören sich sonst an derselben Datei.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mehrliy-web-\(UUID().uuidString)", isDirectory: true)
@@ -569,7 +626,7 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
         guard let list = try await WKContentRuleListStore(url: folder)?.compileContentRuleList(forIdentifier: "Seitenleser", encodedContentRuleList: json) else {
             throw WebPageError.failed("Die Schutzregeln fehlen.")
         }
-        cachedRules = list
+        cachedRules[images] = list
         return list
     }
 
@@ -672,9 +729,16 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
         let text = found?.text ?? ""
         let title = webView.title ?? ""
         if Self.isReaderCheck(title: title, text: text) { throw WebPageError.refusesReaders }
-        guard !text.isEmpty, let url = webView.url else { throw refusal ?? .empty }
-        return WebPage(url: url, title: title, text: text, isUnsettled: isCutOff || isShell || quiet < Self.quietMilliseconds)
+        // Beim Foto reicht ein Bild ohne Text. Beim Lesen bleibt die Meldung.
+        guard let url = webView.url, !text.isEmpty || wantsPhoto else { throw refusal ?? .empty }
+        let links = (try? await run(Self.linkScript)) as? [String] ?? []
+        return WebPage(url: url, title: title, text: text, isUnsettled: isCutOff || isShell || quiet < Self.quietMilliseconds, links: links)
     }
+
+    /// Alle Verweise der Seite. Der Text bleibt davon unberührt.
+    private static let linkScript = #"""
+    return [...document.querySelectorAll('a[href]')].map(a => a.href).filter(h => /^https?:/.test(h)).slice(0, 2000);
+    """#
 
     /// Der Text und wie lang er ohne Menüs und Beiwerk ist.
     private func read(_ withLinks: Bool) async throws -> (text: String, length: Double) {
@@ -781,17 +845,19 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
     let filtering = true;
     const line = t => t.replace(/\s+/g, ' ').trim();
     const children = e => e.tagName === 'SLOT' && e.assignedNodes().length ? e.assignedNodes() : (e.shadowRoot || e).childNodes;
+    // Unsichtbarer Elternteil (visibility): Text wird nur ausgegeben, wenn er selbst sichtbar ist. Ein sichtbares Kind holt ihn zurück.
+    const shown = e => !e || getComputedStyle(e).visibility === 'visible';
     const walk = node => {
-        if (node.nodeType === 3) return node.data.replace(/\s+/g, ' ');
+        if (node.nodeType === 3) return shown(node.parentElement) ? node.data.replace(/\s+/g, ' ') : '';
         if (node.nodeType !== 1) return '';
         const tag = node.tagName.toUpperCase();
         if (skipped.has(tag)) return '';
         const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden') return '';
+        if (style.display === 'none') return '';
         if (filtering && node !== root && isClutter(node)) return '';
         if (tag === 'BR') return '\n';
         if (tag === 'HR') return '\n\n---\n\n';
-        if (tag === 'IMG') return line(node.alt || '') ? ` [Bild: ${line(node.alt)}] ` : '';
+        if (tag === 'IMG') return shown(node) && line(node.alt || '') ? ` [Bild: ${line(node.alt)}] ` : '';
         if (tag === 'PRE') return '\n\n```\n' + node.innerText.trim() + '\n```\n\n';
         if (tag === 'TABLE' && !node.querySelector('table') && node.rows.length > 1) {
             const rows = [...node.rows].map(r => [...r.cells].map(c => line(walk(c)).replace(/\|/g, '/'))).filter(r => r.some(c => c));

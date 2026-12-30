@@ -39,7 +39,7 @@ final class MCPTests: XCTestCase {
     func testToolListIsValidJSONAndNamesTheTool() async {
         let answer = await ask("tools/list")
         let tools = result(answer)?["tools"] as? [[String: Any]] ?? []
-        XCTAssertEqual(tools.map { $0["name"] as? String }, ["seite_lesen", "datei_laden"])
+        XCTAssertEqual(tools.map { $0["name"] as? String }, ["seite_lesen", "datei_laden", "website_lesen", "foto"])
         XCTAssertEqual((tools.first?["inputSchema"] as? [String: Any])?["required"] as? [String], ["adressen"])
         XCTAssertTrue(JSONSerialization.isValidJSONObject(answer))
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: answer))
@@ -244,6 +244,47 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(zaehler.n, 0, "die letzten 50 sind noch da")
         _ = try await Gedaechtnis.lies(adressen[0], mitLinks: false, lesen: { _, _ in zaehler.n += 1; return self.fake() })
         XCTAssertEqual(zaehler.n, 1, "die älteste wurde verdrängt")
+    }
+
+    // MARK: Website, Foto
+
+    func testNewToolsRefuseBadArgumentsBeforeAnythingIsSent() async {
+        let cases: [(String, [String: Any])] = [
+            ("website_lesen", [:]),
+            ("website_lesen", ["adresse": "https://beispiel.de", "hoechstens": 0]),
+            ("website_lesen", ["adresse": "https://beispiel.de", "hoechstens": 51]),
+            ("website_lesen", ["adresse": "https://beispiel.de", "hoechstens": "5"]),
+            ("foto", [:]),
+        ]
+        for (name, arguments) in cases {
+            let answer = await ask("tools/call", ["name": name, "arguments": arguments])
+            XCTAssertEqual(errorCode(answer), -32602, "\(name) \(arguments)")
+        }
+    }
+
+    func testAWebsiteOutputIsCappedAndSaysSo() async {
+        let start = "https://web-grenze.beispiel.de/"
+        let links = (1...5).map { "https://web-grenze.beispiel.de/s\($0)" }
+        let texte = await MCP.websiteLesen(start, hoechstens: 10, ohneLinks: true, suche: "", lesen: { adresse, _ in
+            WebPage(url: URL(string: adresse)!, title: "Seite", text: String(repeating: "a", count: 30_000), links: adresse == start ? links : [])
+        })
+        XCTAssertTrue(texte.ok)
+        XCTAssertLessThanOrEqual(texte.texte.dropLast().reduce(0) { $0 + $1.count }, MCP.gesamtLaenge)
+        XCTAssertEqual(texte.texte.count, 4, "drei Seiten und die Zusammenfassung")
+        XCTAssertTrue(texte.texte.last?.contains("Website: 6 Seite(n) gelesen.") == true, texte.texte.last ?? "")
+        XCTAssertTrue(texte.texte.last?.contains("Ausgabe gekürzt: 3 Seite(n) gelesen, aber nicht ausgegeben") == true, texte.texte.last ?? "")
+    }
+
+    func testAWebsiteThatIsRefusedReportsItAsAnError() async {
+        let answer = await ask("tools/call", ["name": "website_lesen", "arguments": ["adresse": "https://127.0.0.1"]])
+        XCTAssertEqual(result(answer)?["isError"] as? Bool, true)
+        XCTAssertTrue(texts(answer).last?.contains("Die Startseite ist nicht lesbar.") == true, texts(answer).last ?? "")
+    }
+
+    func testAPhotoOfALocalAddressIsRefused() async {
+        let answer = await ask("tools/call", ["name": "foto", "arguments": ["adresse": "https://127.0.0.1"]])
+        XCTAssertEqual(result(answer)?["isError"] as? Bool, true)
+        XCTAssertTrue(texts(answer).first?.contains("gesperrt") == true, texts(answer).first ?? "")
     }
 
     // MARK: Ende zu Ende

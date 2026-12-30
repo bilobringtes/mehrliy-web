@@ -60,6 +60,17 @@ nonisolated enum Schutz {
         return geheimnisse.contains { text.range(of: $0, options: .regularExpression) != nil }
     }
 
+    /// Hilfe vor dem Verschicken von Suchwörtern: E-Mail-Adresse, Telefonnummer, IBAN oder Schlüssel. Namen und Anschriften erkennt es nicht.
+    static func istPersoenlich(_ text: String) -> Bool {
+        (geheimnisse + persoenlich).contains { text.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    private static let persoenlich = [
+        #"[^\s@]+@[^\s@]+\.[A-Za-z]{2,}"#,
+        #"(?<![\d.])(\+\d{1,3}|0\d)([ \-/()]{0,2}\d){7,}"#,
+        #"(?i)\b[a-z]{2}\d{2} ?([a-z]{4} ?)?\d{4} ?\d{4}[ \d]{2,}"#,
+    ]
+
     private static let geheimnisse = [
         #"(?<![A-Za-z0-9])(sk|pk|rk)[-_](ant|proj|live|test|or)[-_][A-Za-z0-9_-]{16,}"#, #"(?<![A-Za-z0-9])sk-[A-Za-z0-9]{32,}"#,
         #"gh[pousr]_[A-Za-z0-9]{30,}"#, "github_pat_[A-Za-z0-9_]{30,}", "glpat-[A-Za-z0-9_-]{18,}", "xox[abeoprs]-[A-Za-z0-9-]{10,}",

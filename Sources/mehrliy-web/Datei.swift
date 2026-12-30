@@ -18,6 +18,7 @@ nonisolated enum Datei {
         case passwort = "Die Datei ist mit einem Passwort geschützt."
         case zuGross = "Die Datei ist entpackt zu groß."
         case unbekannt = "Dieses Dateiformat kann Mehrliy Web nicht lesen."
+        case altesXls = "Diese Excel-Datei ist älter als Excel 97 und kann Mehrliy Web nicht lesen."
         case beschaedigt = "Die Datei ist beschädigt."
         case bildBeschaedigt = "Das Bild ist beschädigt."
         case bildformat = "HEIC- und AVIF-Bilder kann Mehrliy Web nicht lesen."
@@ -56,12 +57,7 @@ nonisolated enum Datei {
         case .pdf: pdf(daten, &inhalt)
         case .office:
             do { (inhalt.titel, inhalt.text) = try Office.markdown(from: daten) } catch { inhalt.fehler = grund(error as? OfficeError) }
-        case .altesOffice:
-            if let text = try? NSAttributedString(data: daten, options: [.documentType: NSAttributedString.DocumentType.docFormat], documentAttributes: nil) {
-                inhalt.text = text.string
-            } else {
-                do { _ = try Office.markdown(from: daten) } catch { inhalt.fehler = grund(error as? OfficeError) }
-            }
+        case .altesOffice: altesOffice(daten, &inhalt)
         case .rtf: inhalt.text = (try? NSAttributedString(data: daten, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string ?? ""
         // Diese Formate entschlüsselt macOS in einem Dienst außerhalb des Käfigs, der gesperrt ist: Das Bild käme schwarz heraus.
         case .bild where daten.dropFirst(4).prefix(4) == Data("ftyp".utf8): inhalt.fehler = .bildformat
@@ -79,11 +75,27 @@ nonisolated enum Datei {
         return inhalt
     }
 
+    /// Alte PowerPoint-Dateien erkennt Ppt am Strom „PowerPoint Document“, alte Excel-Dateien Xls am Strom „Workbook“. Alle anderen alten Dateien (Word) laufen wie bisher.
+    private static func altesOffice(_ daten: Data, _ inhalt: inout Inhalt) {
+        do {
+            if let text = try Ppt.markdown(from: daten) { return inhalt.text = text }
+            if let text = try Xls.markdown(from: daten) { return inhalt.text = text }
+        } catch {
+            return inhalt.fehler = grund(error as? OfficeError)
+        }
+        if let text = try? NSAttributedString(data: daten, options: [.documentType: NSAttributedString.DocumentType.docFormat], documentAttributes: nil) {
+            inhalt.text = text.string
+        } else {
+            do { _ = try Office.markdown(from: daten) } catch { inhalt.fehler = grund(error as? OfficeError) }
+        }
+    }
+
     private static func grund(_ fehler: OfficeError?) -> Fehler {
         switch fehler {
         case .encrypted: return .passwort
         case .tooLarge: return .zuGross
         case .unsupported: return .unbekannt
+        case .oldFormat: return .altesXls
         case .damaged, nil: return .beschaedigt
         }
     }

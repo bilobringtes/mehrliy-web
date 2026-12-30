@@ -1,7 +1,15 @@
 import Foundation
 import Compression
 
-nonisolated enum OfficeError: Error, Equatable { case damaged, tooLarge, encrypted, unsupported }
+nonisolated enum OfficeError: Error, Equatable { case damaged, tooLarge, encrypted, unsupported, oldFormat }
+
+/// Ein Blatt einer Arbeitsmappe: Name, ausgeblendet, Zellen (Zeile, Spalte ab 0), ob etwas gekürzt wurde.
+nonisolated struct SheetGrid {
+    let name: String
+    let hidden: Bool
+    let grid: [Int: [Int: String]]
+    let cut: Bool
+}
 
 nonisolated enum Limits {
     static let maxEntries = 10_000
@@ -318,6 +326,12 @@ nonisolated enum Office {
             body = try xlsx(zip)
         } else if names.contains("ppt/presentation.xml") {
             body = try pptx(zip)
+        } else if let art = try odfArt(zip) {
+            if let meta = try part(zip, "meta.xml"), let t = firstDescendant(meta, "title") {
+                let s = t.textContent().trimmingCharacters(in: .whitespacesAndNewlines)
+                if !s.isEmpty { title = s }
+            }
+            body = try odf(zip, art)
         } else {
             throw OfficeError.unsupported
         }
@@ -425,7 +439,7 @@ nonisolated enum Office {
     }
 
     /// Leerzeilen auf eine reduzieren, außen trimmen.
-    nonisolated private static func tidy(_ s: String) -> String {
+    nonisolated static func tidy(_ s: String) -> String {
         var out = ""
         var nl = 0
         for ch in s {
@@ -632,7 +646,7 @@ nonisolated enum Office {
         }
         let ctx = XlsxCtx(sst: sst, dateFlags: dateFlags, d1904: d1904)
 
-        var md = MdBuilder()
+        var sheets: [SheetGrid] = []
         for sh in wb.child("sheets")?.all("sheet") ?? [] {
             let name = sh.attr("name") ?? ""
             let hidden = ["hidden", "veryHidden"].contains(sh.attr("state") ?? "")
@@ -640,9 +654,18 @@ nonisolated enum Office {
             let ws = try requiredPart(zip, resolve(rel.target, base: "xl/"))
 
             let (grid, cut) = xlsxGrid(ws, ctx)
-            md.add("## " + name + (hidden ? " (ausgeblendet)" : ""))
-            if let t = gridTable(grid) { md.add(t) }
-            if cut { md.add("(gekürzt)") }
+            sheets.append(SheetGrid(name: name, hidden: hidden, grid: grid, cut: cut))
+        }
+        return sheetsMarkdown(sheets)
+    }
+
+    /// Blätter als Markdown. Für xlsx und xls gleich.
+    nonisolated static func sheetsMarkdown(_ sheets: [SheetGrid]) -> String {
+        var md = MdBuilder()
+        for sh in sheets {
+            md.add("## " + sh.name + (sh.hidden ? " (ausgeblendet)" : ""))
+            if let t = gridTable(sh.grid) { md.add(t) }
+            if sh.cut { md.add("(gekürzt)") }
         }
         return md.out
     }
@@ -683,7 +706,7 @@ nonisolated enum Office {
     }
 
     /// Datum oder Uhrzeit: y, h, oder d zusammen mit m. Texte in "" und [] zählen nicht.
-    nonisolated private static func isDateCode(_ code: String) -> Bool {
+    nonisolated static func isDateCode(_ code: String) -> Bool {
         var s = ""
         var inQuote = false
         var inBracket = false
@@ -787,7 +810,7 @@ nonisolated enum Office {
         }
     }
 
-    nonisolated private static func numberText(_ raw: String, _ isDate: Bool, _ d1904: Bool) -> String {
+    nonisolated static func numberText(_ raw: String, _ isDate: Bool, _ d1904: Bool) -> String {
         guard let d = Double(raw), d.isFinite else { return raw }
         if isDate, let s = dateText(d, d1904) { return s }
         if d == d.rounded(), abs(d) < 1e15 { return String(Int(d)) }
@@ -959,5 +982,194 @@ nonisolated enum Office {
             for c in n.children { s += aText(c) }
             return s
         }
+    }
+
+    // MARK: - OpenDocument (odt, ods, odp)
+
+    /// Die Art aus der Datei mimetype: „text“, „spreadsheet“ oder „presentation“. Nil, wenn es kein OpenDocument ist.
+    nonisolated private static func odfArt(_ zip: Zip) throws -> String? {
+        guard let m = try zip.entry("mimetype") else { return nil }
+        let vorn = "application/vnd.oasis.opendocument."
+        let typ = String(decoding: m, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typ.hasPrefix(vorn) else { return nil }
+        if let man = try zip.entry("META-INF/manifest.xml"), String(decoding: man, as: UTF8.self).contains("encryption-data") {
+            throw OfficeError.encrypted
+        }
+        return String(typ.dropFirst(vorn.count))
+    }
+
+    nonisolated private static func odf(_ zip: Zip, _ art: String) throws -> String {
+        let doc = try requiredPart(zip, "content.xml")
+        guard let body = doc.child("body") else { throw OfficeError.damaged }
+        var md = MdBuilder()
+        var notes: [(String, String)] = []
+        switch art {
+        case "text":
+            guard let t = body.child("text") else { throw OfficeError.damaged }
+            odfBlocks(t, &md, &notes)
+            for (kind, heading) in [("footnote", "Fußnoten"), ("endnote", "Endnoten")] {
+                let items = notes.filter { $0.0 == kind }.map { $0.1 }
+                if !items.isEmpty {
+                    md.add("## " + heading)
+                    md.add(items.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"))
+                }
+            }
+            return md.out
+        case "spreadsheet":
+            guard let sp = body.child("spreadsheet") else { throw OfficeError.damaged }
+            return sheetsMarkdown(odfSheets(sp))
+        case "presentation":
+            guard let pres = body.child("presentation") else { throw OfficeError.damaged }
+            for (n, seite) in pres.all("page").enumerated() {
+                var sec = MdBuilder()
+                sec.add("## Folie \(n + 1)")
+                odfBlocks(seite, &sec, &notes)
+                if let nt = seite.child("notes") {
+                    var nn: [(String, String)] = [], nmd = MdBuilder()
+                    odfBlocks(nt, &nmd, &nn)
+                    let t = nmd.out.components(separatedBy: "\n").filter { !$0.isEmpty }.joined(separator: " ")
+                    if !t.isEmpty { sec.add("Notizen: " + t) }
+                }
+                md.add(sec.out)
+            }
+            return md.out
+        default:
+            throw OfficeError.unsupported
+        }
+    }
+
+    /// Absätze, Überschriften, Listen und Tabellen in Reihenfolge. Rahmen und Textfelder werden durchlaufen; Kopf- und Fußzeilen nicht.
+    nonisolated private static func odfBlocks(_ n: XNode, _ md: inout MdBuilder, _ notes: inout [(String, String)]) {
+        for c in n.children {
+            if c.name == "frame", ["page-number", "date-time", "footer", "header"].contains(c.attr("class") ?? "") { continue }
+            switch c.name {
+            case "h":
+                let t = odfInline(c, &notes).trimmingCharacters(in: .whitespacesAndNewlines)
+                let stufe = min(max(Int(c.attr("outline-level") ?? "") ?? 1, 1), 6)
+                if !t.isEmpty { md.add(String(repeating: "#", count: stufe) + " " + t) }
+            case "p":
+                let t = odfInline(c, &notes).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { md.add(t) }
+            case "list":
+                var zeilen: [String] = []
+                odfListLines(c, 0, &zeilen, &notes)
+                if !zeilen.isEmpty { md.add(zeilen.joined(separator: "\n")) }
+            case "table":
+                if let t = mdTable(odfRows(c, &notes)) { md.add(t) }
+            case "section", "table-of-content", "index-body", "index-title", "frame", "text-box", "g", "custom-shape":
+                odfBlocks(c, &md, &notes)
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated private static func odfListLines(_ l: XNode, _ tiefe: Int, _ zeilen: inout [String], _ notes: inout [(String, String)]) {
+        let pad = String(repeating: "  ", count: min(tiefe, 20))
+        for item in l.all("list-item") {
+            var teile: [String] = []
+            for k in item.children where k.name != "list" {
+                let t = odfInline(k, &notes).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { teile.append(t) }
+            }
+            if !teile.isEmpty { zeilen.append(pad + "- " + teile.joined(separator: " ")) }
+            for k in item.all("list") { odfListLines(k, tiefe + 1, &zeilen, &notes) }
+        }
+    }
+
+    /// Zeilen einer Tabelle, auch in Kopf- und Gruppenzeilen. Wiederholte Zeilen und Spalten werden begrenzt.
+    nonisolated private static func odfRowNodes(_ n: XNode) -> [XNode] {
+        n.children.flatMap { c -> [XNode] in
+            switch c.name {
+            case "table-row": return [c]
+            case "table-header-rows", "table-row-group", "table-rows": return odfRowNodes(c)
+            default: return []
+            }
+        }
+    }
+
+    nonisolated private static func odfRows(_ t: XNode, _ notes: inout [(String, String)]) -> [[String]] {
+        var rows: [[String]] = []
+        for row in odfRowNodes(t) {
+            let wdh = min(max(Int(row.attr("number-rows-repeated") ?? "") ?? 1, 1), Limits.maxRows)
+            var zellen: [String] = []
+            for cell in row.children where cell.name == "table-cell" || cell.name == "covered-table-cell" {
+                let spalten = min(max(Int(cell.attr("number-columns-repeated") ?? "") ?? 1, 1), Limits.maxColumns)
+                let t = odfInline(cell, &notes).trimmingCharacters(in: .whitespacesAndNewlines)
+                zellen += [String](repeating: t, count: spalten)
+            }
+            zellen = Array(zellen.prefix(Limits.maxColumns))
+            for _ in 0..<min(wdh, max(0, Limits.maxRows - rows.count)) { rows.append(zellen) }
+        }
+        return rows
+    }
+
+    /// Tabellenblätter eines ods. Wie bei xlsx: Zellen mit Zeile und Spalte, ausgeblendete Blätter markiert, Grenzen mit „gekürzt“.
+    nonisolated private static func odfSheets(_ sp: XNode) -> [SheetGrid] {
+        var blaetter: [SheetGrid] = []
+        for t in sp.all("table") {
+            var grid: [Int: [Int: String]] = [:]
+            var cut = false, r = 0
+            var notes: [(String, String)] = []
+            for row in odfRowNodes(t) {
+                let wdh = min(max(Int(row.attr("number-rows-repeated") ?? "") ?? 1, 1), 1_048_576)
+                var zellen: [Int: String] = [:]
+                var c = 0
+                for cell in row.children where cell.name == "table-cell" || cell.name == "covered-table-cell" {
+                    let spalten = min(max(Int(cell.attr("number-columns-repeated") ?? "") ?? 1, 1), 16_384)
+                    let text = odfZelle(cell, &notes)
+                    if !text.isEmpty {
+                        for k in 0..<spalten {
+                            if c + k >= Limits.maxColumns { cut = true; break }
+                            zellen[c + k] = text
+                        }
+                    }
+                    c += spalten
+                }
+                if zellen.isEmpty { r += wdh; continue }
+                for _ in 0..<wdh {
+                    if r >= Limits.maxRows { cut = true; break }
+                    grid[r] = zellen
+                    r += 1
+                }
+            }
+            blaetter.append(SheetGrid(name: t.attr("name") ?? "", hidden: t.attr("display") == "false", grid: grid, cut: cut))
+        }
+        return blaetter
+    }
+
+    /// Angezeigter Text einer Zelle; ohne Text der Zahlenwert aus der Datei.
+    nonisolated private static func odfZelle(_ cell: XNode, _ notes: inout [(String, String)]) -> String {
+        let t = odfInline(cell, &notes).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { return t }
+        return cell.attr("value") ?? cell.attr("date-value") ?? cell.attr("time-value") ?? cell.attr("boolean-value") ?? ""
+    }
+
+    /// Text eines Absatzes oder Laufs. Leerzeichen-Elemente werden zu Leerzeichen, Fußnoten wandern in die Liste der Anmerkungen.
+    nonisolated private static func odfInline(_ n: XNode, _ notes: inout [(String, String)]) -> String {
+        var s = ""
+        for c in n.children {
+            switch c.name {
+            case "#text":
+                s += c.text
+            case "s":
+                s += String(repeating: " ", count: min(max(Int(c.attr("c") ?? "") ?? 1, 0), 1000))
+            case "tab", "line-break":
+                s += " "
+            case "note":
+                let art = c.attr("note-class") == "endnote" ? "endnote" : "footnote"
+                if let body = c.child("note-body") {
+                    let t = odfInline(body, &notes).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty { notes.append((art, t)) }
+                }
+            case "annotation", "annotation-end", "changed-region", "tracked-changes", "sequence-decls", "variable-decls", "user-field-decls":
+                break
+            case "p", "h":
+                s += " " + odfInline(c, &notes) + " "
+            default:
+                s += odfInline(c, &notes)
+            }
+        }
+        return s
     }
 }

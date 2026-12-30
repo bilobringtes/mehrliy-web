@@ -6,7 +6,7 @@ Mehrliy Web liest bekannte öffentliche Webseiten und Dateien und gibt ihren Tex
 
 Es gibt zwei Fassungen: für den **Mac** (auf dieser Seite beschrieben) und für **Windows** ([Anleitung und Unterschiede](windows/README.md)). Fertige Programme zum Herunterladen gibt es noch nicht, beide baust du selbst.
 
-**Was es liest:** Webseiten (auch solche, die ihren Text erst mit Skripten aufbauen), PDF, Word, Excel, PowerPoint (docx, xlsx, pptx), ältere Word-Dateien (doc, rtf), reinen Text und Text in Bildern und eingescannten PDFs. HEIC- und AVIF-Bilder liest es nicht. WebSocket ist gesperrt: Seiten, die ihren Text nur darüber bekommen, bleiben leer.
+**Was es liest:** Webseiten (auch solche, die ihren Text erst mit Skripten aufbauen), PDF, Word, Excel, PowerPoint (docx, xlsx, pptx), OpenDocument (odt, ods, odp), alte Excel-Dateien (xls, Excel 97 bis 2003), alte PowerPoint-Dateien (ppt, PowerPoint 97 bis 2003), ältere Word-Dateien (doc, rtf), reinen Text und Text in Bildern und eingescannten PDFs. HEIC- und AVIF-Bilder liest es nicht. WebSocket ist gesperrt: Seiten, die ihren Text nur darüber bekommen, bleiben leer.
 
 **Was es nicht tut:** Es sucht nicht im Internet, meldet sich nirgends an, klickt nicht, füllt nichts aus und liest keine ganzen Websites. Es umgeht keine Sperren: Verlangt eine Seite eine Anmeldung oder einen Nachweis, dass ein Mensch liest, oder verbietet sie automatische Leser in ihrer robots.txt, wird das gemeldet.
 
@@ -23,6 +23,10 @@ swift build -c release
 .build/release/mehrliy-web --laden https://example.com/datei.pdf
 ```
 
+**Ganze Website (nur macOS):** `mehrliy-web website [--max=N] [--ohne-links] [--suche=Wörter] Adresse` liest die Startseite und die Seiten im selben Rechner und Ordner, Seite für Seite. Höchstens N Seiten (Standard 10, höchstens 50), nach 5 Minuten wird keine neue Seite mehr begonnen. Am Ende steht, was nicht gelesen wurde.
+
+`--neu` (nur macOS): Beim ersten Lesen einer Adresse merkt sich Mehrliy Web den Text, beim nächsten Lesen kommen nur die hinzugekommenen und entfernten Absätze. Ohne Änderung steht „Keine Änderung“. Der Merkstand liegt in „Library/Caches/Mehrliy-Web-Neu“ (nur für dich lesbar). Löschen: diesen Ordner entfernen. Der Stand gilt je Adresse und je Einstellung für Verweise.
+
 `--ohne-links` lässt Verweise weg. `--suche` zeigt nur passende Abschnitte. `--laden` legt ein Dokument (PDF, Office, Text, Bild, höchstens 200 MB, alle zusammen höchstens 1 GB) in „Downloads/Mehrliy Web“ ab und öffnet es nie. Programme, Installationspakete und Archive werden abgelehnt.
 
 ## Für KI-Programme
@@ -35,8 +39,14 @@ claude mcp add mehrliy-web -- /voller/pfad/zu/mehrliy-web mcp
 
 | Werkzeug | Zweck |
 | --- | --- |
-| `seite_lesen` | bis zu vier Adressen lesen, auf Wunsch nur Stellen, die zu Suchwörtern passen |
+| `seite_lesen` | bis zu vier Adressen lesen, auf Wunsch nur Stellen, die zu Suchwörtern passen, oder mit `nur_neu` nur die Änderungen seit dem letzten Lesen |
 | `datei_laden` | ein Dokument in den Ordner „Downloads/Mehrliy Web“ laden |
+| `website_lesen` | eine ganze Website lesen, höchstens 50 Seiten, Ausgabe höchstens etwa 80.000 Zeichen |
+| `foto` | Bildschirmfoto einer Webseite in „Downloads/Mehrliy Web“, die Antwort nennt nur den Pfad |
+
+## Bildschirmfoto
+
+`mehrliy-web foto Adresse` macht ein Foto der ganzen Seite als PNG (1280 Punkte breit, höchstens 8000 hoch) und legt es in „Downloads/Mehrliy Web“ ab. Es nennt den Pfad. Der Weg ist derselbe wie beim Lesen, nur dass Bilder geladen werden. Nur macOS.
 
 ## Schutz
 
@@ -52,8 +62,9 @@ Kein Schutz ist vollständig. Der Warnhinweis erkennt nur bekannte Wendungen, un
 - In einem Netz, das selbst einen Proxy verlangt, lädt nichts.
 - Unverschlüsselte Seiten (http) werden nicht gelesen, auch nicht nach einer Umleitung.
 - Zeigt eine Seite kaum Text, wartet Mehrliy Web bis zu 15 Sekunden auf mehr und warnt, wenn dann noch etwas fehlen könnte. Seiten, die schon viel Text zeigen und später noch mehr einblenden, werden unter Umständen ohne Warnung zu früh gelesen.
-- Altes Excel und PowerPoint (xls, ppt), Diagramme und Kommentare in Office-Dateien werden nicht gelesen.
+- Altes PowerPoint (ppt): Folientext und Notizen werden gelesen; bei manchen Dateien (z. B. viele Notizseiten) steht „Notizen nicht lesbar“. Kopf- und Fußzeilen und Tabellen fehlen (Tabellen erscheinen als „Kein Text erkannt“, wenn sie keinen Text haben). Diagramme und Kommentare in Office-Dateien werden nicht gelesen. Alte Excel-Dateien (xls) werden gelesen, ältere Fassungen vor Excel 97 nicht. OpenDocument-Tabellen wie xlsx, Folien mit Notizen wie pptx.
 - Ein Text endet nach 200.000 Zeichen. Das Ergebnis sagt es dann.
+- Nur macOS: `website`, `foto`, `--neu` und `nur_neu`, alte Excel- und PowerPoint-Dateien (xls, ppt) sowie OpenDocument (odt, ods, odp). Für die Windows-Fassung sind diese Teile nicht gebaut oder nicht geprüft.
 
 ## Lizenz
 
@@ -67,10 +78,10 @@ Mehrliy Web reads known public web pages and files and returns their text as Mar
 
 There are two versions: one for **macOS** (described here) and one for **Windows** ([build instructions and differences](windows/README.md#english)). There are no ready-made downloads yet; you build it yourself.
 
-**Reads:** web pages (including script-built ones), PDF, Word, Excel, PowerPoint, plain text, and text in images and scanned PDFs (on-device recognition).
+**Reads:** web pages (including script-built ones), PDF, Word, Excel (including old .xls), PowerPoint (including old .ppt, slide text only), OpenDocument (odt, ods, odp), plain text, and text in images and scanned PDFs (on-device recognition).
 **Does not:** search, log in, click, fill in forms, crawl sites, or bypass blocks. It follows robots.txt and reports refusals.
 
-The Mac version requires macOS 14+ and Swift 6.2+; tested only on macOS 26 (Apple silicon) so far. Messages are in German.
+The Mac version requires macOS 14+ and Swift 6.2+; tested only on macOS 26 (Apple silicon) so far. Messages are in German. Only the Mac version has website, photo, --neu, old xls and ppt, and OpenDocument; the Windows version has not built or tested them.
 
 ```bash
 swift build -c release

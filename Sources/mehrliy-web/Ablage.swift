@@ -57,7 +57,7 @@ nonisolated enum Ablage {
         case .text: (erlaubt, ersatz) = (["txt", "md", "csv", "tsv", "json"], "txt")
         case .bild: (erlaubt, ersatz) = (["png", "jpg", "jpeg", "gif", "tif", "tiff", "webp", "heic", "avif"], "png")
         // Dieselben Anfänge haben auch Archive und Installationspakete.
-        case .office: (erlaubt, ersatz) = (["docx", "xlsx", "pptx"], nil)
+        case .office: (erlaubt, ersatz) = (["docx", "xlsx", "pptx", "odt", "ods", "odp"], nil)
         case .altesOffice: (erlaubt, ersatz) = (["doc", "xls", "ppt"], nil)
         case nil: (erlaubt, ersatz) = ([], nil)
         }
